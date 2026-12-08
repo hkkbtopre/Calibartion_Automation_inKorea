@@ -112,7 +112,7 @@ footer{margin-top:24px;font-size:11px;color:var(--mute);text-align:center}
 <body>
 <div class="wrap">
 <header>
-  <div><div class="eyebrow">파이썬 배정 엔진 · 세분화 존체계(인구·종사자 공간제약 군집 145존) 자동정산 · 생 2023 KTDB 망 · 허용범위 ±10%</div><h1>세분화 존체계 정산 현황</h1></div>
+  <div><div class="eyebrow">파이썬 배정 엔진 · 대전·세종 세분화 존체계(인구·종사자 공간제약 군집, 동마다 2~3개) 자동정산 · 생 2023 KTDB 망 · 허용범위 ±10%</div><h1>세분화 존체계 정산 현황</h1></div>
   <div class="live" id="live"><i></i><span id="stamp">불러오는 중</span></div>
 </header>
 <main id="main"></main>
@@ -387,7 +387,7 @@ function 그리기(자료) {
       const v = q("v" + 키); v.replaceChildren(document.createTextNode(안(키)), el("small", {}, "/ " + n));
       띠(q("st" + 키), q("se" + 키), d.역, 키, 허용);
     });
-    q("chip").textContent = `1호선 · ${n}개 역 · 세분화 ${d.존수}존 · ${d.회차}회차`;
+    q("chip").textContent = `1호선 · ${n}개 역 · 세분화 ${d.존수} · ${d.회차}회차`;
     q("누적").textContent = 수(d.누적);
     q("손실").textContent = 수(d.손실, 2);
     q("최선").textContent = (d.최선시각 || "").slice(5, 16).replace("-", "/");
