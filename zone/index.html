@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>세분화 존체계 정산 루프 현황</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea; --band: #e8f3ea;
+  --series-1: #257de0; --series-2: #f47230; --pair: #c9c9c5; --good: #008a17; --warn: #b26b00;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626; --band: #1d2a20;
+    --series-1: #338ced; --series-2: #e76624; --pair: #444444; --good: #0aac23; --warn: #d28e05;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); font: 14px/1.5 "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; min-height: 100vh; padding: 20px; }
+.wrap { max-width: 1080px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+.sub { color: var(--text-secondary); font-size: 13px; margin-bottom: 10px; }
+.status { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--text-secondary); margin-bottom: 14px; }
+.status b { color: var(--text-primary); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text-primary); }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 2px; }
+.card .note { color: var(--text-secondary); font-size: 12px; margin-bottom: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.tile .who { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.tile .big { font-size: 34px; font-weight: 700; margin: 6px 0 0; }
+.tile .big small { font-size: 15px; color: var(--text-secondary); font-weight: 400; }
+.tile .row { display: flex; gap: 16px; color: var(--text-secondary); font-size: 13px; flex-wrap: wrap; }
+.tile .row b { color: var(--text-primary); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+svg .lab { fill: var(--text-primary); font-size: 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child, th.l, td.l { text-align: left; }
+th { color: var(--text-secondary); font-weight: 400; }
+.scroll { overflow-x: auto; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 9; }
+.tip .t { font-weight: 700; margin-bottom: 2px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="viz-root"><div class="wrap">
+  <h1>세분화 존체계 정산 루프 현황 — 2023 대전1호선 실적 기준</h1>
+  <div class="sub">대전 행정동을 인구·종사자 공간제약 군집으로 2~3개씩 나눈 145존 · 생 2023 KTDB 망에서 처음부터(다른 과업 속성·역별 보정 없음) · 공통 매개변수 3개(센트로이드 커넥터 인지·출발 로짓·대기 인지) · 커넥터는 존 안, 중심 1.5km 이내, 최대 8개 · OD 9.98만 통행 · 회차마다 새 출발점(홀수 = 아무 데나, 짝수 = 최선값 흔들기)에서 좌표 탐색 · 1분마다 새로 고침</div>
+  <div class="status" id="status"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="card">
+    <h2>역별 승차 오차 (배정 ÷ 실적 − 1)</h2>
+    <div class="note">초록 띠 = ±10% (승차 허용범위). 역은 판암 → 반석 노선 순서. 각 존체계의 지금까지 최선값.</div>
+    <div class="legend" id="leg1"></div>
+    <div id="dots"></div>
+  </div>
+  <div class="card">
+    <h2>최선 손실 변화</h2>
+    <div class="note">가로 = 그 존체계의 누적 배정 횟수. 세로 = 그때까지 최선 손실(낮을수록 실적에 가까움).</div>
+    <div class="legend" id="leg2"></div>
+    <div id="conv"></div>
+  </div>
+  <div class="card">
+    <h2>최근 회차</h2>
+    <div class="scroll" id="rounds"></div>
+  </div>
+  <div class="card">
+    <details><summary>역별 표 펼치기</summary><div class="scroll" id="stations" style="margin-top:8px"></div></details>
+  </div>
+</div></div>
+<div class="tip" id="tip"></div>
+<script>
+const 자료 = {"현황": {"상태": "실행 중", "회차": 2, "시각": "2026-12-08 12:33:29", "시작": "2026-12-08 12:26:56", "pid": 32460}, "체계": {"군집": {"최적": {"커넥터인지": 10.0, "출발로짓": 0.005, "대기인지": 1.94768265271757, "손실": 40.8420746628068, "밖승": 15, "밖하": 11, "총량비": 1.0376927087980659, "RMSE": 50.81623745793, "MAPE": 31.5419043110312, "회차": 1, "시각": "12-08 12:31:27"}, "평가수": 91, "마지막": "12-08 12:33:29", "수렴": {"회": [1, 49, 52, 66, 91], "손실": [41.769, 40.983, 40.849, 40.842, 40.842], "밖승": [15, 15, 15, 15, 15]}, "역": [{"역명": "판암", "일승차": 3901.0, "일하차": 3534.0, "배정승차": 5379.3, "배정하차": 5172.0, "승차오차%": 37.9, "하차오차%": 46.3}, {"역명": "신흥", "일승차": 1522.0, "일하차": 1395.0, "배정승차": 698.8, "배정하차": 242.0, "승차오차%": -54.1, "하차오차%": -82.7}, {"역명": "대동", "일승차": 4022.0, "일하차": 3502.0, "배정승차": 6242.1, "배정하차": 4503.0, "승차오차%": 55.2, "하차오차%": 28.6}, {"역명": "대전", "일승차": 10732.0, "일하차": 10343.0, "배정승차": 6507.2, "배정하차": 8769.2, "승차오차%": -39.4, "하차오차%": -15.2}, {"역명": "중앙로", "일승차": 5443.0, "일하차": 5979.0, "배정승차": 3646.0, "배정하차": 2139.5, "승차오차%": -33.0, "하차오차%": -64.2}, {"역명": "중구청", "일승차": 1990.0, "일하차": 2090.0, "배정승차": 2814.4, "배정하차": 4752.9, "승차오차%": 41.4, "하차오차%": 127.4}, {"역명": "서대전네거리", "일승차": 5437.0, "일하차": 5697.0, "배정승차": 6332.1, "배정하차": 9112.7, "승차오차%": 16.5, "하차오차%": 60.0}, {"역명": "오룡", "일승차": 3808.0, "일하차": 3432.0, "배정승차": 4490.4, "배정하차": 663.0, "승차오차%": 17.9, "하차오차%": -80.7}, {"역명": "용문", "일승차": 5987.0, "일하차": 6080.0, "배정승차": 6291.2, "배정하차": 6441.3, "승차오차%": 5.1, "하차오차%": 5.9}, {"역명": "탄방", "일승차": 4031.0, "일하차": 4396.0, "배정승차": 4044.8, "배정하차": 3240.0, "승차오차%": 0.3, "하차오차%": -26.3}, {"역명": "시청", "일승차": 6916.0, "일하차": 7158.0, "배정승차": 7741.1, "배정하차": 9914.5, "승차오차%": 11.9, "하차오차%": 38.5}, {"역명": "정부청사", "일승차": 6121.0, "일하차": 6590.0, "배정승차": 6230.9, "배정하차": 7506.2, "승차오차%": 1.8, "하차오차%": 13.9}, {"역명": "갈마", "일승차": 2832.0, "일하차": 2821.0, "배정승차": 3402.8, "배정하차": 2869.2, "승차오차%": 20.2, "하차오차%": 1.7}, {"역명": "월평", "일승차": 3241.0, "일하차": 3231.0, "배정승차": 3714.4, "배정하차": 4008.7, "승차오차%": 14.6, "하차오차%": 24.1}, {"역명": "갑천", "일승차": 917.0, "일하차": 902.0, "배정승차": 2705.6, "배정하차": 927.1, "승차오차%": 195.0, "하차오차%": 2.8}, {"역명": "유성온천", "일승차": 8900.0, "일하차": 9318.0, "배정승차": 8404.2, "배정하차": 10923.6, "승차오차%": -5.6, "하차오차%": 17.2}, {"역명": "구암", "일승차": 2779.0, "일하차": 2773.0, "배정승차": 2999.0, "배정하차": 350.5, "승차오차%": 7.9, "하차오차%": -87.4}, {"역명": "현충원", "일승차": 2166.0, "일하차": 1789.0, "배정승차": 1470.5, "배정하차": 2114.2, "승차오차%": -32.1, "하차오차%": 18.2}, {"역명": "월드컵경기장", "일승차": 2584.0, "일하차": 2337.0, "배정승차": 4121.8, "배정하차": 5480.3, "승차오차%": 59.5, "하차오차%": 134.5}, {"역명": "노은", "일승차": 3789.0, "일하차": 3961.0, "배정승차": 2703.5, "배정하차": 730.4, "승차오차%": -28.6, "하차오차%": -81.6}, {"역명": "지족", "일승차": 1990.0, "일하차": 1900.0, "배정승차": 2112.9, "배정하차": 2679.2, "승차오차%": 6.2, "하차오차%": 41.0}, {"역명": "반석", "일승차": 7027.0, "일하차": 6525.0, "배정승차": 7705.5, "배정하차": 7219.3, "승차오차%": 9.7, "하차오차%": 10.6}]}}, "회차": [{"회차": 2, "체계": "군집", "출발방식": "최선값 흔들기", "출발_커넥터인지": 10.0, "출발_출발로짓": 0.005, "출발_대기인지": 3.4003, "커넥터인지": 7.788, "출발로짓": 0.005, "대기인지": 3.6193, "손실": 40.9103, "밖승": 14, "밖하": 11, "RMSE": 56.6975, "평가": 29, "분": 1.9, "끝시각": "12-08 12:33:29"}, {"회차": 1, "체계": "군집", "출발방식": "아무 데나", "출발_커넥터인지": 6.1606, "출발_출발로짓": 0.0054, "출발_대기인지": 0.2507, "커넥터인지": 10.0, "출발로짓": 0.005, "대기인지": 1.9477, "손실": 40.8421, "밖승": 15, "밖하": 11, "RMSE": 50.8162, "평가": 36, "분": 2.7, "끝시각": "12-08 12:31:36"}, {"회차": 0, "체계": "군집", "출발방식": "앞선 최선값", "출발_커넥터인지": 0.5698, "출발_출발로짓": 0.0705, "출발_대기인지": 1.8221, "커넥터인지": 0.5698, "출발로짓": 0.0705, "대기인지": 1.8221, "손실": 41.7689, "밖승": 15, "밖하": 13, "RMSE": 44.6838, "평가": 25, "분": 2.0, "끝시각": "12-08 12:28:57"}]};
+const 체계들 = Object.keys(자료.체계);
+const 색 = { 군집: "var(--series-1)", 원래: "var(--series-2)" };
+const 이름 = { 군집: "세분화 군집 145존", 원래: "원래 행정동 82존" };
+const 쉼표 = v => Math.round(v).toLocaleString("ko-KR");
+const 부호 = v => (v > 0 ? "+" : "") + v.toFixed(0) + "%";
+const tip = document.getElementById("tip");
+const 보이기 = (e, html) => { tip.innerHTML = html; tip.style.display = "block"; const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; };
+const 숨기기 = () => tip.style.display = "none";
+const ns = "http://www.w3.org/2000/svg";
+const el = (n, a, p) => { const e = document.createElementNS(ns, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const 체 = 자료.체계;
+
+// 상태 줄 : 마지막 갱신이 15분 넘게 지났으면 멈춘 것으로 봄 (한 회차는 보통 2~5분)
+(function () {
+  const h = 자료.현황, 지남 = (Date.now() - new Date(h.시각.replace(" ", "T") + "+09:00")) / 60000;
+  const [글, 색깔] = h.상태 === "멈춤" ? ["멈춤", "var(--text-secondary)"] : 지남 > 15 ? ["멈춘 것 같음 (갱신 없음)", "var(--warn)"] : ["실행 중", "var(--good)"];
+  const 총 = 체계들.reduce((s, k) => s + 체[k].평가수, 0);
+  document.getElementById("status").innerHTML = `<span class="pill"><span class="dot" style="background:${색깔}"></span>${글}</span>
+    <span>회차 <b>${h.회차}</b></span><span>누적 배정 <b>${쉼표(총)}</b>회</span><span>마지막 갱신 <b>${h.시각}</b> (${지남 < 1 ? "방금" : Math.round(지남) + "분 전"})</span><span>이번 실행 시작 ${h.시작}</span>`;
+})();
+
+// 타일
+for (const k of 체계들) {
+  const o = 체[k].최적;
+  document.getElementById("tiles").insertAdjacentHTML("beforeend", `<div class="tile"><div class="who"><span class="sw" style="background:${색[k]}"></span>${이름[k]}</div>
+    <div class="big">${o.밖승}<small> / 22 역 승차밖</small></div>
+    <div class="row"><span>하차밖 <b>${o.밖하}</b>/22</span><span>RMSE <b>${o.RMSE.toFixed(1)}%</b></span><span>MAPE <b>${o.MAPE.toFixed(1)}%</b></span><span>손실 <b>${o.손실.toFixed(2)}</b></span></div>
+    <div class="row" style="margin-top:4px"><span>커넥터 인지 <b>${o.커넥터인지.toFixed(2)}</b></span><span>출발 로짓 <b>${o.출발로짓.toFixed(3)}</b></span><span>대기 인지 <b>${o.대기인지.toFixed(2)}</b></span></div>
+    <div class="row" style="margin-top:4px">최선 찾은 때 : ${o.회차}회차 · ${o.시각} · 누적 배정 ${쉼표(체[k].평가수)}회</div></div>`);
+}
+if (체계들.length > 1) document.getElementById("leg1").innerHTML = document.getElementById("leg2").innerHTML =
+  체계들.map(k =>`<span><span class="sw" style="background:${색[k]}"></span>${이름[k]}</span>`).join("");
+
+// 역별 오차 점그림 (존체계가 둘 이상이면 같은 역끼리 선으로 이음)
+(function () {
+  const 값 = Object.fromEntries(체계들.map(k => [k, Object.fromEntries(체[k].역.map(s => [s.역명, s]))]));
+  const 역 = 체[체계들[0]].역.map(s => s.역명);
+  const W = 1040, 행 = 22, 위 = 24, 아래 = 26, 왼 = 96, 오 = 20, H = 위 + 아래 + 역.length * 행;
+  const 모든 = 역.flatMap(n => 체계들.map(k => 값[k][n]["승차오차%"]));
+  const x0 = -100, x1 = Math.max(100, Math.ceil(Math.max(...모든) / 50) * 50);
+  const X = v => 왼 + (Math.max(x0, Math.min(x1, v)) - x0) / (x1 - x0) * (W - 왼 - 오);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" }, document.getElementById("dots"));
+  el("rect", { x: X(-10), y: 위 - 6, width: X(10) - X(-10), height: H - 위 - 아래 + 6, fill: "var(--band)" }, svg);
+  for (let t = x0; t <= x1; t += 50) {
+    el("line", { x1: X(t), x2: X(t), y1: 위 - 6, y2: H - 아래, stroke: t === 0 ? "var(--text-secondary)" : "var(--grid)", "stroke-width": 1 }, svg);
+    el("text", { x: X(t), y: H - 8, "text-anchor": "middle" }, svg).textContent = 부호(t);
+  }
+  역.forEach((n, i) => {
+    const y = 위 + i * 행 + 행 / 2 - 4, vs = 체계들.map(k => 값[k][n]["승차오차%"]);
+    el("text", { x: 왼 - 10, y: y + 4, "text-anchor": "end", class: "lab" }, svg).textContent = n;
+    if (vs.length > 1) el("line", { x1: X(Math.min(...vs)), x2: X(Math.max(...vs)), y1: y, y2: y, stroke: "var(--pair)", "stroke-width": 2 }, svg);
+    체계들.forEach((k, j) => el("circle", { cx: X(vs[j]), cy: y, r: 5, fill: 색[k], stroke: "var(--surface-1)", "stroke-width": 2 }, svg));
+    const hit = el("rect", { x: 0, y: y - 행 / 2, width: W, height: 행, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", e => 보이기(e, `<div class="t">${n}</div>실적 승차 ${쉼표(값[체계들[0]][n].일승차)} · 하차 ${쉼표(값[체계들[0]][n].일하차)}<br>` +
+      체계들.map((k, j) => `<span class="sw" style="background:${색[k]}"></span> 배정 승차 ${쉼표(값[k][n].배정승차)} (${부호(vs[j])}) · 하차 ${쉼표(값[k][n].배정하차)} (${부호(값[k][n]["하차오차%"])})`).join("<br>")));
+    hit.addEventListener("mouseleave", 숨기기);
+  });
+})();
+
+// 최선 손실 계단선
+(function () {
+  const W = 1040, H = 280, 왼 = 52, 오 = 20, 위 = 12, 아래 = 30;
+  const 최대회 = Math.max(...체계들.map(k => 체[k].평가수));
+  const 모든 = 체계들.flatMap(k => 체[k].수렴.손실);
+  const y0 = Math.floor(Math.min(...모든) / 5) * 5, y1 = Math.ceil(Math.max(...모든) / 5) * 5;
+  const X = i => 왼 + (i - 1) / Math.max(1, 최대회 - 1) * (W - 왼 - 오), Y = v => 위 + (y1 - v) / Math.max(1, y1 - y0) * (H - 위 - 아래);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" }, document.getElementById("conv"));
+  for (let t = y0; t <= y1; t += 5) {
+    el("line", { x1: 왼, x2: W - 오, y1: Y(t), y2: Y(t), stroke: "var(--grid)" }, svg);
+    el("text", { x: 왼 - 8, y: Y(t) + 4, "text-anchor": "end" }, svg).textContent = t;
+  }
+  const 눈금 = Math.max(10, Math.ceil(최대회 / 8 / 10) * 10);
+  for (let t = 눈금; t <= 최대회; t += 눈금) el("text", { x: X(t), y: H - 10, "text-anchor": "middle" }, svg).textContent = 쉼표(t);
+  for (const k of 체계들) {
+    const s = 체[k].수렴;
+    let d = `M${X(s.회[0])},${Y(s.손실[0])}`;
+    for (let i = 1; i < s.회.length; i++) d += `H${X(s.회[i])}V${Y(s.손실[i])}`;
+    el("path", { d, fill: "none", stroke: 색[k], "stroke-width": 2 }, svg);
+  }
+  const 선 = el("line", { y1: 위, y2: H - 아래, stroke: "var(--text-secondary)", visibility: "hidden" }, svg);
+  const hit = el("rect", { x: 왼, y: 위, width: W - 왼 - 오, height: H - 위 - 아래, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", e => {
+    const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W;
+    const i = Math.max(1, Math.min(최대회, Math.round(1 + (px - 왼) / (W - 왼 - 오) * (최대회 - 1))));
+    선.setAttribute("x1", X(i)); 선.setAttribute("x2", X(i)); 선.setAttribute("visibility", "visible");
+    보이기(e, `<div class="t">${쉼표(i)}번째 배정까지</div>` + 체계들.map(k => { const s = 체[k].수렴; let j = -1; s.회.forEach((r, n) => { if (r <= i) j = n; });
+      return j < 0 ? "" : `<span class="sw" style="background:${색[k]}"></span> ${이름[k]} : 최선 손실 ${s.손실[j].toFixed(2)} · 승차밖 ${s.밖승[j]}<br>`; }).join(""));
+  });
+  hit.addEventListener("mouseleave", () => { 숨기기(); 선.setAttribute("visibility", "hidden"); });
+})();
+
+// 최근 회차 표
+document.getElementById("rounds").innerHTML = 자료.회차.length ? `<table><tr><th>회차</th><th class="l">존체계</th><th class="l">출발</th><th>끝 손실</th><th>승차밖</th><th>하차밖</th><th>RMSE</th><th>커넥터 인지</th><th>출발 로짓</th><th>대기 인지</th><th>배정</th><th>분</th><th>끝난 때</th></tr>` +
+  자료.회차.map(r => `<tr><td>${r.회차}</td><td class="l"><span class="sw" style="background:${색[r.체계]}"></span> ${이름[r.체계]}</td><td class="l">${r.출발방식}</td><td>${r.손실.toFixed(2)}</td><td>${r.밖승}/22</td><td>${r.밖하}/22</td><td>${r.RMSE.toFixed(1)}%</td><td>${r.커넥터인지.toFixed(2)}</td><td>${r.출발로짓.toFixed(3)}</td><td>${r.대기인지.toFixed(2)}</td><td>${r.평가}</td><td>${r.분}</td><td>${r.끝시각}</td></tr>`).join("") + `</table>`
+  : `<div class="note">첫 회차가 끝나면 여기 나옵니다.</div>`;
+
+// 역별 표
+(function () {
+  const 값 = Object.fromEntries(체계들.map(k => [k, Object.fromEntries(체[k].역.map(s => [s.역명, s]))]));
+  const 머리 = 체계들.length > 1 ? k => 이름[k] + " " : () => "";
+  document.getElementById("stations").innerHTML = `<table><tr><th>역</th><th>실적 승차</th>` + 체계들.map(k => `<th>${머리(k)}배정 승차</th><th>오차</th>`).join("") +
+    `<th>실적 하차</th>` + 체계들.map(k => `<th>${머리(k)}배정 하차</th><th>오차</th>`).join("") + `</tr>` +
+    체[체계들[0]].역.map(s => `<tr><td>${s.역명}</td><td>${쉼표(s.일승차)}</td>` + 체계들.map(k => `<td>${쉼표(값[k][s.역명].배정승차)}</td><td>${부호(값[k][s.역명]["승차오차%"])}</td>`).join("") +
+      `<td>${쉼표(s.일하차)}</td>` + 체계들.map(k => `<td>${쉼표(값[k][s.역명].배정하차)}</td><td>${부호(값[k][s.역명]["하차오차%"])}</td>`).join("") + `</tr>`).join("") + `</table>`;
+})();
+</script>
+</body>
+</html>
