@@ -112,16 +112,16 @@ footer{margin-top:24px;font-size:11px;color:var(--mute);text-align:center}
 <body>
 <div class="wrap">
 <header>
-  <div><div class="eyebrow">파이썬 배정 엔진 · 대전·세종 세분화 존체계(인구·종사자, 동마다 2~3개, Rook 연결·포위 금지·면적 ±20%) 자동정산 · 생 2023 KTDB 망 · 허용범위 ±10%</div><h1>세분화 존체계 정산 현황</h1></div>
+  <div><div class="eyebrow">파이썬 배정 엔진 · 대전·세종 세분화 존체계(인구·종사자, 동마다 2~3개, Rook 연결·포위 금지·면적 ±20%) · 센트로이드 커넥터 : 존마다 같은 행정동 안 가까운 노드 3개부터, 길이 0.001~3km(0.1 단위) 전수 탐색, 한 바퀴마다 하나씩 추가 · 생 2023 KTDB 망 · 허용범위 ±10%</div><h1>세분화 존체계 정산 현황</h1></div>
   <div class="live" id="live"><i></i><span id="stamp">불러오는 중</span></div>
 </header>
 <main id="main"></main>
-<footer>지도 © OpenStreetMap · Esri · 역·존·커넥터 위치는 KTDB 망 좌표(KATEC) 변환값 · 행정동·집계구 경계 통계청 · 공통 매개변수 3개(커넥터 인지·출발 로짓·대기 인지)만 정산, 역별 보정 없음</footer>
+<footer>지도 © OpenStreetMap · Esri · 역·존·커넥터 위치는 KTDB 망 좌표(KATEC) 변환값 · 행정동·집계구 경계 통계청 · 존별 센트로이드 커넥터 길이만 정산(출발 로짓 0.1·대기 인지 1.0 고정), 지하철역 승하차 커넥터는 가장 가까운 도로 노드 1개, 역별 보정 없음</footer>
 </div>
 <div class="tip" id="tip"></div>
 <script>
 "use strict";
-/* 권역정산 대시보드(공개.html)와 같은 꼴. 다른 점 : 권역 1개(대전), 지도에 세분화 군집 존 경계 층, 커넥터 인지계수는 공통 1개, 매개변수·회차 표 */
+/* 권역정산 대시보드(공개.html)와 같은 꼴. 다른 점 : 권역 1개(대전), 지도에 세분화 군집 존 경계 층, 존 커넥터 위치·길이는 data.json 현재값, 최근 존 표 */
 const 권역들 = ["대전"], 상태 = {}, 지도 = {};
 let 최근 = null;
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -156,7 +156,7 @@ function 뼈대() {
         <div class="tile"><div class="lab"><i style="background:var(--s2)"></i>하차 범위 안</div><div class="val" data-k="v하"></div><div class="strip" data-k="st하"></div><div class="strip-ends" data-k="se하"></div></div>
       </div>
       <div class="stats"><div><span>누적 배정</span><b data-k="누적"></b></div><div><span>손실</span><b data-k="손실"></b></div><div><span>최선해 갱신</span><b data-k="최선"></b></div></div>
-      <div class="stats"><div><span>커넥터 인지</span><b data-k="p0"></b></div><div><span>출발 로짓</span><b data-k="p1"></b></div><div><span>대기 인지</span><b data-k="p2"></b></div></div>
+      <div class="stats"><div><span>존 커넥터</span><b data-k="p0"></b></div><div><span>바퀴</span><b data-k="p1"></b></div><div><span>이번 바퀴 진행</span><b data-k="p2"></b></div></div>
     </div>
     <div class="card a-map">
       <div class="ch"><h3>노선 지도</h3><span class="tools"><span class="seg" data-k="lay"><button class="on" data-l="커넥터">커넥터</button><button class="on" data-l="존">세분화 존</button></span><span class="seg" data-k="mode"><button class="on" data-m="승">승차</button><button data-m="하">하차</button></span></span></div>
@@ -168,7 +168,7 @@ function 뼈대() {
       <div class="ch"><h3>수렴 추이</h3><span class="chip">가로축 누적 배정</span></div>
       <div class="pair"><div><p class="sub">범위 안 역 수</p><div class="plot" data-k="cv1"></div></div><div><p class="sub">손실</p><div class="plot" data-k="cv2"></div></div></div>
       <div class="legend"><span><i class="ln" style="background:var(--s1)"></i>승차</span><span><i class="ln" style="background:var(--s2)"></i>하차</span><span><i class="ln" style="background:var(--ink)"></i>손실</span></div>
-      <details><summary>최근 회차</summary><div class="tbl"><table><thead><tr><th style="text-align:left">회차</th><th style="text-align:left">출발</th><th>끝 손실</th><th>승차 안</th><th>하차 안</th><th>커넥터</th><th>로짓</th><th>대기</th><th>배정</th><th>끝난 때</th></tr></thead><tbody data-k="rd"></tbody></table></div></details>
+      <details><summary>최근 존</summary><div class="tbl"><table><thead><tr><th style="text-align:left">바퀴</th><th style="text-align:left">존</th><th style="text-align:left">커넥터 길이 km (전 → 후)</th><th>손실</th><th>승차 안</th><th>하차 안</th><th>끝난 때</th></tr></thead><tbody data-k="rd"></tbody></table></div></details>
     </div>
     <div class="card a-bars">
       <div class="ch"><h3>역별 오차율</h3><span class="chip">노선 순서 · ±60% 밖은 끝에서 자름</span></div>
@@ -273,15 +273,15 @@ function 커넥터칠하기(r) {
   s.querySelector('[data-k="lg930"]').style.background = 역색;
   s.querySelector('[data-k="lg930t"]').textContent = (승차 ? "승차" : "하차") + " 커넥터(생 망 그대로)";
   동칠하기(r);
-  const 계수 = d && d.매개 ? d.매개.커넥터인지 : null;
-  const 열쇠 = [상태[r].커넥터, 키, 계수, !!망].join("|");
+  const 계수 = 1, c999 = d && d.c999 ? d.c999 : (망 ? 망.c999 : null);   // 존 커넥터는 존마다 길이를 정산하므로 인지계수 1, 위치·길이는 data.json 의 현재값
+  const 열쇠 = [상태[r].커넥터, 키, d && d.누적, !!망].join("|");
   if (!g || g.키 === 열쇠) return;
   g.키 = 열쇠;
   if (g.층) { g.층.remove(); g.층 = null; }
   g.선목록 = null;
-  if (!상태[r].커넥터 || !망 || 계수 === null) { 길이글(r); return; }
+  if (!상태[r].커넥터 || !망 || !c999) { 길이글(r); return; }
   const 층 = L.layerGroup(), 선색 = css("--line"), 방향 = 승차 ? "출발" : "도착", 목록 = [];
-  망.c999.forEach(c => {
+  c999.forEach(c => {
     const z = 망.존[c[0]], 길이 = c[3], 인지 = 길이 * 계수, t = 세기(Math.max(인지, .01)), 가 = [z[1], z[2]], 나 = [c[1], c[2]];
     목록.push([가, 나, 인지]);
     층.addLayer(L.polyline([가, 나], {renderer: g.그림, color: 선색, weight: .6 + 2.4 * t, opacity: .12 + .75 * t})
@@ -387,13 +387,13 @@ function 그리기(자료) {
       const v = q("v" + 키); v.replaceChildren(document.createTextNode(안(키)), el("small", {}, "/ " + n));
       띠(q("st" + 키), q("se" + 키), d.역, 키, 허용);
     });
-    q("chip").textContent = `1호선 · ${n}개 역 · 세분화 ${d.존수} · ${d.회차}회차`;
+    q("chip").textContent = `1호선 · ${n}개 역 · 세분화 ${d.존수} · ${d.회차}바퀴`;
     q("누적").textContent = 수(d.누적);
     q("손실").textContent = 수(d.손실, 2);
     q("최선").textContent = (d.최선시각 || "").slice(5, 16).replace("-", "/");
-    q("p0").textContent = 수(d.매개.커넥터인지, 2);
-    q("p1").textContent = 수(d.매개.출발로짓, 3);
-    q("p2").textContent = 수(d.매개.대기인지, 2);
+    q("p0").textContent = d.표시.커넥터;
+    q("p1").textContent = d.표시.바퀴;
+    q("p2").textContent = d.표시.진행;
     const 지남 = d.시각 ? 분전(d.시각) : 1e9, 멈춤 = d.상태 === "멈춤" || 지남 > 15;
     const st = q("state"); st.classList.toggle("bad", 멈춤); st.querySelector("span").textContent = 멈춤 ? "멈춤" : "정산 중";
     const 점 = d.점, 최대손실 = Math.ceil(Math.max(...점.map(p => p[1])) / 10) * 10;
@@ -402,8 +402,8 @@ function 그리기(자료) {
     막대그래프(q("bars"), d.역, 허용);
     const 칸 = v => el("td", {className: "e " + 판정(v, 허용)}, 부호(v));
     q("tb").replaceChildren(...d.역.map(x => { const tr = el("tr"); tr.append(el("td", {className: "n"}, x.역), el("td", {}, 수(x.실승)), el("td", {}, 수(x.배승)), 칸(x.승), el("td", {}, 수(x.실하)), el("td", {}, 수(x.배하)), 칸(x.하)); return tr; }));
-    q("rd").replaceChildren(...d.회차표.map(x => { const tr = el("tr"); tr.append(el("td", {className: "n"}, x.회차), el("td", {className: "n"}, x.출발방식), el("td", {}, 수(x.손실, 2)), el("td", {}, `${n - x.밖승}/${n}`), el("td", {}, `${n - x.밖하}/${n}`),
-      el("td", {}, 수(x.커넥터인지, 2)), el("td", {}, 수(x.출발로짓, 3)), el("td", {}, 수(x.대기인지, 2)), el("td", {}, x.평가), el("td", {}, x.끝시각.slice(0, 11).replace("-", "/"))); return tr; }));
+    q("rd").replaceChildren(...d.회차표.map(x => { const tr = el("tr"); tr.append(el("td", {className: "n"}, x.바퀴), el("td", {className: "n"}, x.존이름), el("td", {className: "n"}, `${x.앞길이} → ${x.뒤길이}`), el("td", {}, 수(x.손실, 2)),
+      el("td", {}, `${n - x.밖승}/${n}`), el("td", {}, `${n - x.밖하}/${n}`), el("td", {}, x.시각.slice(0, 11).replace("-", "/"))); return tr; }));
     지도칠하기(r);
   });
   const 지남 = 분전(자료.만든때);
