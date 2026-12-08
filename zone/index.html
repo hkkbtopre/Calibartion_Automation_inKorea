@@ -155,7 +155,7 @@ function 뼈대() {
         <div class="tile"><div class="lab"><i style="background:var(--s1)"></i>승차 범위 안</div><div class="val" data-k="v승"></div><div class="strip" data-k="st승"></div><div class="strip-ends" data-k="se승"></div></div>
         <div class="tile"><div class="lab"><i style="background:var(--s2)"></i>하차 범위 안</div><div class="val" data-k="v하"></div><div class="strip" data-k="st하"></div><div class="strip-ends" data-k="se하"></div></div>
       </div>
-      <div class="stats"><div><span>길이 시험 횟수</span><b data-k="누적"></b></div><div><span>손실</span><b data-k="손실"></b></div><div><span>최선해 갱신</span><b data-k="최선"></b></div></div>
+      <div class="stats"><div><span>누적 배정 (전체 배정 환산)</span><b data-k="누적"></b></div><div><span>손실</span><b data-k="손실"></b></div><div><span>최선해 갱신</span><b data-k="최선"></b></div></div>
       <div class="stats"><div><span>존 커넥터</span><b data-k="p0"></b></div><div><span>바퀴</span><b data-k="p1"></b></div><div><span>이번 바퀴 진행</span><b data-k="p2"></b></div></div>
     </div>
     <div class="card a-map">
@@ -165,7 +165,7 @@ function 뼈대() {
       <div class="legend" data-k="lg2"><span><i class="ring"></i>존 중심</span><span><i class="ln" style="background:var(--line)"></i>존 커넥터</span><span><i class="ln" data-k="lg930"></i><span data-k="lg930t"></span></span><span><i class="ln" style="background:var(--ink2)"></i>세분화 존 경계</span><span><i class="ln" style="background:repeating-linear-gradient(90deg,var(--mute) 0 4px,transparent 4px 7px)"></i>행정동 경계</span><span>인지길이 = 길이 × 커넥터 인지(공통) · 짧을수록 진하게 · 확대하면 숫자</span></div>
     </div>
     <div class="card a-conv">
-      <div class="ch"><h3>수렴 추이</h3><span class="chip">가로축 길이 시험 횟수</span></div>
+      <div class="ch"><h3>수렴 추이</h3><span class="chip">가로축 누적 배정 (전체 배정 환산)</span></div>
       <div class="pair"><div><p class="sub">범위 안 역 수</p><div class="plot" data-k="cv1"></div></div><div><p class="sub">손실</p><div class="plot" data-k="cv2"></div></div></div>
       <div class="legend"><span><i class="ln" style="background:var(--s1)"></i>승차</span><span><i class="ln" style="background:var(--s2)"></i>하차</span><span><i class="ln" style="background:var(--ink)"></i>손실</span></div>
       <details><summary>최근 존</summary><div class="tbl"><table><thead><tr><th style="text-align:left">바퀴</th><th style="text-align:left">존</th><th style="text-align:left">커넥터 길이 km (전 → 후)</th><th>손실</th><th>승차 안</th><th>하차 안</th><th>끝난 때</th></tr></thead><tbody data-k="rd"></tbody></table></div></details>
