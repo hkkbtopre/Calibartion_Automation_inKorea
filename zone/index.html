@@ -2,193 +2,426 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="60">
-<title>세분화 존체계 정산 루프 현황</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>세분화 존체계 정산 현황</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
-.viz-root {
-  color-scheme: light;
-  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
-  --text-primary: #191919; --text-secondary: #666666; --grid: #ececea; --band: #e8f3ea;
-  --series-1: #257de0; --series-2: #f47230; --pair: #c9c9c5; --good: #008a17; --warn: #b26b00;
+/* 색 역할: 승차·하차(범주, 검증 통과 aqua·yellow), 과소·과대(발산, blue↔red, 가운데=회색), 상태 good */
+:root{
+  --plane:#f4f4f1;--surface:#fcfcfb;--raise:#f1f0ec;--ink:#0b0b0b;--ink2:#52514e;--mute:#898781;
+  --grid:#e1e0d9;--axis:#c3c2b7;--ring:rgba(11,11,11,.08);--shadow:0 1px 2px rgba(11,11,11,.04),0 8px 24px rgba(11,11,11,.04);
+  --s1:#1baf7a;--s2:#eda100;--neg:#2a78d6;--pos:#e34948;--mid:#c9c8c0;--good:#0ca30c;--goodtext:#006300;
+  --negwash:rgba(42,120,214,.10);--poswash:rgba(227,73,72,.10);--band:rgba(12,163,12,.07);--line:#3a3935;
 }
-@media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) .viz-root {
-    color-scheme: dark;
-    --surface-0: #111111; --surface-1: #191919; --border: #2c2c2c;
-    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #262626; --band: #1d2a20;
-    --series-1: #338ced; --series-2: #e76624; --pair: #444444; --good: #0aac23; --warn: #d28e05;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; }
-.viz-root { background: var(--surface-0); color: var(--text-primary); font: 14px/1.5 "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; min-height: 100vh; padding: 20px; }
-.wrap { max-width: 1080px; margin: 0 auto; }
-h1 { font-size: 20px; margin: 0 0 4px; }
-.sub { color: var(--text-secondary); font-size: 13px; margin-bottom: 10px; }
-.status { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--text-secondary); margin-bottom: 14px; }
-.status b { color: var(--text-primary); }
-.pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text-primary); }
-.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
-.card h2 { font-size: 15px; margin: 0 0 2px; }
-.card .note { color: var(--text-secondary); font-size: 12px; margin-bottom: 10px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 14px; }
-.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
-.tile .who { display: flex; align-items: center; gap: 8px; font-weight: 700; }
-.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.tile .big { font-size: 34px; font-weight: 700; margin: 6px 0 0; }
-.tile .big small { font-size: 15px; color: var(--text-secondary); font-weight: 400; }
-.tile .row { display: flex; gap: 16px; color: var(--text-secondary); font-size: 13px; flex-wrap: wrap; }
-.tile .row b { color: var(--text-primary); }
-.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
-svg text { fill: var(--text-secondary); font-size: 11px; }
-svg .lab { fill: var(--text-primary); font-size: 12px; }
-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
-th, td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-th:first-child, td:first-child, th.l, td.l { text-align: left; }
-th { color: var(--text-secondary); font-weight: 400; }
-.scroll { overflow-x: auto; }
-.tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 9; }
-.tip .t { font-weight: 700; margin-bottom: 2px; }
-details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+@media (prefers-color-scheme:dark){:root{
+  --plane:#0d0d0d;--surface:#1a1a19;--raise:#232322;--ink:#f0efec;--ink2:#c3c2b7;--mute:#898781;
+  --grid:#2c2c2a;--axis:#383835;--ring:rgba(255,255,255,.08);--shadow:none;
+  --s1:#199e70;--s2:#c98500;--neg:#3987e5;--pos:#e66767;--mid:#55544f;--good:#0ca30c;--goodtext:#0ca30c;
+  --negwash:rgba(57,135,229,.16);--poswash:rgba(230,103,103,.16);--band:rgba(12,163,12,.10);--line:#d8d7d0;
+}}
+*{box-sizing:border-box}
+html{background:var(--plane)}
+body{margin:0;color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Segoe UI","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1480px;margin:0 auto;padding:28px 24px 40px}
+@media (max-width:700px){.wrap{padding:18px 16px 32px}}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.eyebrow{font-size:12px;color:var(--mute);letter-spacing:.02em;margin-bottom:4px}
+h1{font-size:26px;line-height:1.2;letter-spacing:-.03em;margin:0;font-weight:700}
+.live{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--ink2);background:var(--surface);border:1px solid var(--ring);border-radius:999px;padding:6px 12px 6px 10px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--good);position:relative}
+.live i:after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--good);opacity:.35;animation:pulse 2s ease-out infinite}
+.live.stale i{background:var(--mute)}.live.stale i:after{display:none}
+@keyframes pulse{0%{transform:scale(.6);opacity:.5}100%{transform:scale(1.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.live i:after{animation:none}}
+/* 권역마다 한 줄: 왼쪽 40% 수치·결과, 오른쪽 60% 지도 */
+main{display:flex;flex-direction:column;gap:28px}
+section{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-areas:"sum map" "conv map" "bars map";grid-template-rows:auto auto 1fr;gap:14px;min-width:0}
+.a-sum{grid-area:sum}.a-conv{grid-area:conv}.a-bars{grid-area:bars}
+.a-map{grid-area:map;display:flex;flex-direction:column;position:sticky;top:12px;height:calc(100vh - 24px);min-height:560px;max-height:1100px}
+.a-map .map{flex:1;height:auto}
+@media (max-width:1080px){section{grid-template-columns:minmax(0,1fr);grid-template-areas:"sum" "map" "conv" "bars";grid-template-rows:auto}.a-map{position:static;height:auto;min-height:0}.a-map .map{flex:none;height:440px}}
+.card{background:var(--surface);border:1px solid var(--ring);border-radius:16px;padding:18px 20px;box-shadow:var(--shadow);min-width:0}
+@media (max-width:700px){.card{padding:16px}}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.rname{display:flex;align-items:baseline;gap:10px}
+h2{font-size:22px;margin:0;letter-spacing:-.03em;font-weight:700}
+.chip{font-size:12px;color:var(--ink2)}
+.state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);background:var(--raise);border-radius:999px;padding:3px 10px}
+.state b{width:6px;height:6px;border-radius:50%;background:var(--good)}
+.state.bad b{background:var(--pos)}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tile{background:var(--raise);border-radius:12px;padding:14px 14px 12px}
+.tile .lab{font-size:12px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.tile .lab i{width:10px;height:3px;border-radius:2px}
+.tile .val{font-size:40px;font-weight:700;letter-spacing:-.04em;line-height:1.1;margin:4px 0 10px}
+.tile .val small{font-size:16px;font-weight:600;color:var(--mute);letter-spacing:0;margin-left:2px}
+.strip{display:flex;gap:2px}
+.strip span{flex:1;height:10px;border-radius:2px;background:var(--mid);cursor:default}
+.strip span.in{background:var(--mid)}
+.strip span.neg{background:var(--neg)}.strip span.pos{background:var(--pos)}
+.strip-ends{display:flex;justify-content:space-between;font-size:10px;color:var(--mute);margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--grid)}
+.stats div{min-width:0}.stats span{display:block;font-size:12px;color:var(--mute)}.stats b{font-size:17px;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+@media (max-width:520px){.tile .val{font-size:32px}}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.ch h3{font-size:14px;margin:0;font-weight:600;letter-spacing:-.01em}
+.seg{display:inline-flex;background:var(--raise);border-radius:9px;padding:3px}
+.seg button{border:0;background:none;color:var(--ink2);font:inherit;font-size:12px;font-weight:500;padding:5px 12px;border-radius:7px;cursor:pointer}
+.seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.map{height:400px;border-radius:12px;overflow:hidden;background:var(--raise);isolation:isolate}
+@media (max-width:700px){.map,.a-map .map{height:360px}}
+.leaflet-container{font:inherit;background:var(--raise)}
+.leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.6)!important}
+.leaflet-tooltip.lbl{background:var(--surface);border:1px solid var(--ring);box-shadow:0 1px 3px rgba(0,0,0,.12);border-radius:6px;font-size:11px;color:var(--ink);padding:2px 6px;white-space:nowrap}
+.leaflet-tooltip.lbl b{font-weight:700}
+.leaflet-tooltip.lbl:before{display:none}
+.leaflet-tooltip.cl{background:var(--surface);border:0;box-shadow:none;border-radius:4px;font-size:10px;font-weight:600;color:var(--ink);padding:0 3px;opacity:.85!important;font-variant-numeric:tabular-nums}
+.leaflet-tooltip.cl:before{display:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink2);margin-top:10px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:9px;height:9px;border-radius:50%}.legend i.ln{width:14px;height:2px;border-radius:1px}
+.legend i.ring{background:var(--surface);border:1.5px solid var(--ink2);width:8px;height:8px}
+.legend + .legend{margin-top:6px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media (max-width:560px){.pair{grid-template-columns:1fr}}
+.sub{font-size:12px;color:var(--ink2);margin:0 0 6px}
+.plot{position:relative}
+.plot svg{display:block;width:100%;overflow:visible}
+.plot text{font-size:10px;fill:var(--mute);font-variant-numeric:tabular-nums}
+.plot text.end{font-size:11px;font-weight:600;fill:var(--ink)}
+.tip{position:fixed;z-index:1000;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.14);padding:8px 10px;font-size:12px;line-height:1.45;opacity:0;transition:opacity .12s;min-width:120px}
+.tip .t{color:var(--mute);font-size:11px;margin-bottom:2px}
+.tip .r{display:flex;align-items:center;gap:6px}.tip .r i{width:12px;height:2px;border-radius:1px}.tip .r b{font-weight:700;min-width:32px}
+details{border-top:1px solid var(--grid);margin-top:14px;padding-top:10px}
+summary{cursor:pointer;font-size:12px;color:var(--ink2);list-style:none;display:flex;align-items:center;gap:6px}
+summary::-webkit-details-marker{display:none}summary:before{content:"›";display:inline-block;transition:transform .15s;font-size:14px}
+details[open] summary:before{transform:rotate(90deg)}
+.tbl{overflow-x:auto;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:11px}
+td.n{text-align:left;font-weight:500}
+td.e{font-weight:600}td.e.in{color:var(--goodtext)}td.e.neg{background:var(--negwash)}td.e.pos{background:var(--poswash)}
+footer{margin-top:24px;font-size:11px;color:var(--mute);text-align:center}
+.dim{opacity:.55;transition:opacity .2s}
 </style>
 </head>
 <body>
-<div class="viz-root"><div class="wrap">
-  <h1>세분화 존체계 정산 루프 현황 — 2023 대전1호선 실적 기준</h1>
-  <div class="sub">대전 행정동을 인구·종사자 공간제약 군집으로 2~3개씩 나눈 145존 · 생 2023 KTDB 망에서 처음부터(다른 과업 속성·역별 보정 없음) · 공통 매개변수 3개(센트로이드 커넥터 인지·출발 로짓·대기 인지) · 커넥터는 존 안, 중심 1.5km 이내, 최대 8개 · OD 9.98만 통행 · 회차마다 새 출발점(홀수 = 아무 데나, 짝수 = 최선값 흔들기)에서 좌표 탐색 · 1분마다 새로 고침</div>
-  <div class="status" id="status"></div>
-  <div class="tiles" id="tiles"></div>
-  <div class="card">
-    <h2>역별 승차 오차 (배정 ÷ 실적 − 1)</h2>
-    <div class="note">초록 띠 = ±10% (승차 허용범위). 역은 판암 → 반석 노선 순서. 각 존체계의 지금까지 최선값.</div>
-    <div class="legend" id="leg1"></div>
-    <div id="dots"></div>
-  </div>
-  <div class="card">
-    <h2>최선 손실 변화</h2>
-    <div class="note">가로 = 그 존체계의 누적 배정 횟수. 세로 = 그때까지 최선 손실(낮을수록 실적에 가까움).</div>
-    <div class="legend" id="leg2"></div>
-    <div id="conv"></div>
-  </div>
-  <div class="card">
-    <h2>최근 회차</h2>
-    <div class="scroll" id="rounds"></div>
-  </div>
-  <div class="card">
-    <details><summary>역별 표 펼치기</summary><div class="scroll" id="stations" style="margin-top:8px"></div></details>
-  </div>
-</div></div>
+<div class="wrap">
+<header>
+  <div><div class="eyebrow">파이썬 배정 엔진 · 세분화 존체계(인구·종사자 공간제약 군집 145존) 자동정산 · 생 2023 KTDB 망 · 허용범위 ±10%</div><h1>세분화 존체계 정산 현황</h1></div>
+  <div class="live" id="live"><i></i><span id="stamp">불러오는 중</span></div>
+</header>
+<main id="main"></main>
+<footer>지도 © OpenStreetMap · Esri · 역·존·커넥터 위치는 KTDB 망 좌표(KATEC) 변환값 · 행정동·집계구 경계 통계청 · 공통 매개변수 3개(커넥터 인지·출발 로짓·대기 인지)만 정산, 역별 보정 없음</footer>
+</div>
 <div class="tip" id="tip"></div>
 <script>
-const 자료 = {"현황": {"상태": "실행 중", "회차": 8, "시각": "2026-12-08 12:48:09", "시작": "2026-12-08 12:26:56", "pid": 32460}, "체계": {"군집": {"최적": {"커넥터인지": 9.39413062813476, "출발로짓": 0.007907289889833868, "대기인지": 1.2516629393883913, "손실": 38.55609443746501, "밖승": 14, "밖하": 11, "총량비": 1.0376927087980656, "RMSE": 39.34186436544979, "MAPE": 29.531459785881246, "회차": 6, "시각": "12-08 12:42:17"}, "평가수": 273, "마지막": "12-08 12:48:09", "수렴": {"회": [1, 49, 52, 66, 197, 199, 200, 273], "손실": [41.769, 40.983, 40.849, 40.842, 40.073, 39.211, 38.556, 38.556], "밖승": [15, 15, 15, 15, 15, 14, 14, 14]}, "역": [{"역명": "판암", "일승차": 3901.0, "일하차": 3534.0, "배정승차": 5547.2, "배정하차": 5186.5, "승차오차%": 42.2, "하차오차%": 46.8}, {"역명": "신흥", "일승차": 1522.0, "일하차": 1395.0, "배정승차": 522.2, "배정하차": 213.9, "승차오차%": -65.7, "하차오차%": -84.7}, {"역명": "대동", "일승차": 4022.0, "일하차": 3502.0, "배정승차": 6498.1, "배정하차": 4507.3, "승차오차%": 61.6, "하차오차%": 28.7}, {"역명": "대전", "일승차": 10732.0, "일하차": 10343.0, "배정승차": 6680.7, "배정하차": 8637.9, "승차오차%": -37.8, "하차오차%": -16.5}, {"역명": "중앙로", "일승차": 5443.0, "일하차": 5979.0, "배정승차": 3315.8, "배정하차": 2289.0, "승차오차%": -39.1, "하차오차%": -61.7}, {"역명": "중구청", "일승차": 1990.0, "일하차": 2090.0, "배정승차": 3071.8, "배정하차": 4822.9, "승차오차%": 54.4, "하차오차%": 130.8}, {"역명": "서대전네거리", "일승차": 5437.0, "일하차": 5697.0, "배정승차": 5948.8, "배정하차": 9043.6, "승차오차%": 9.4, "하차오차%": 58.7}, {"역명": "오룡", "일승차": 3808.0, "일하차": 3432.0, "배정승차": 4488.6, "배정하차": 657.5, "승차오차%": 17.9, "하차오차%": -80.8}, {"역명": "용문", "일승차": 5987.0, "일하차": 6080.0, "배정승차": 6245.4, "배정하차": 6447.3, "승차오차%": 4.3, "하차오차%": 6.0}, {"역명": "탄방", "일승차": 4031.0, "일하차": 4396.0, "배정승차": 3852.3, "배정하차": 3177.3, "승차오차%": -4.4, "하차오차%": -27.7}, {"역명": "시청", "일승차": 6916.0, "일하차": 7158.0, "배정승차": 7562.0, "배정하차": 9970.8, "승차오차%": 9.3, "하차오차%": 39.3}, {"역명": "정부청사", "일승차": 6121.0, "일하차": 6590.0, "배정승차": 6524.3, "배정하차": 7533.2, "승차오차%": 6.6, "하차오차%": 14.3}, {"역명": "갈마", "일승차": 2832.0, "일하차": 2821.0, "배정승차": 3422.5, "배정하차": 2812.0, "승차오차%": 20.9, "하차오차%": -0.3}, {"역명": "월평", "일승차": 3241.0, "일하차": 3231.0, "배정승차": 3738.5, "배정하차": 4069.6, "승차오차%": 15.4, "하차오차%": 26.0}, {"역명": "갑천", "일승차": 917.0, "일하차": 902.0, "배정승차": 1892.6, "배정하차": 916.3, "승차오차%": 106.4, "하차오차%": 1.6}, {"역명": "유성온천", "일승차": 8900.0, "일하차": 9318.0, "배정승차": 9296.5, "배정하차": 10914.7, "승차오차%": 4.5, "하차오차%": 17.1}, {"역명": "구암", "일승차": 2779.0, "일하차": 2773.0, "배정승차": 2913.0, "배정하차": 295.6, "승차오차%": 4.8, "하차오차%": -89.3}, {"역명": "현충원", "일승차": 2166.0, "일하차": 1789.0, "배정승차": 1542.2, "배정하차": 2147.5, "승차오차%": -28.8, "하차오차%": 20.0}, {"역명": "월드컵경기장", "일승차": 2584.0, "일하차": 2337.0, "배정승차": 4003.4, "배정하차": 5468.4, "승차오차%": 54.9, "하차오차%": 134.0}, {"역명": "노은", "일승차": 3789.0, "일하차": 3961.0, "배정승차": 2338.6, "배정하차": 731.1, "승차오차%": -38.3, "하차오차%": -81.5}, {"역명": "지족", "일승차": 1990.0, "일하차": 1900.0, "배정승차": 2105.8, "배정하차": 2664.4, "승차오차%": 5.8, "하차오차%": 40.2}, {"역명": "반석", "일승차": 7027.0, "일하차": 6525.0, "배정승차": 8248.3, "배정하차": 7251.7, "승차오차%": 17.4, "하차오차%": 11.1}]}}, "회차": [{"회차": 8, "체계": "군집", "출발방식": "최선값 흔들기", "출발_커넥터인지": 10.0, "출발_출발로짓": 0.0119, "출발_대기인지": 1.9342, "커넥터인지": 6.0653, "출발로짓": 0.0119, "대기인지": 1.2333, "손실": 39.7401, "밖승": 15, "밖하": 11, "RMSE": 40.2548, "평가": 36, "분": 2.6, "끝시각": "12-08 12:48:09"}, {"회차": 7, "체계": "군집", "출발방식": "아무 데나", "출발_커넥터인지": 2.9048, "출발_출발로짓": 0.4491, "출발_대기인지": 1.089, "커넥터인지": 2.9048, "출발로짓": 0.4966, "대기인지": 3.6157, "손실": 43.6974, "밖승": 15, "밖하": 10, "RMSE": 51.3224, "평가": 37, "분": 2.8, "끝시각": "12-08 12:45:30"}, {"회차": 6, "체계": "군집", "출발방식": "최선값 흔들기", "출발_커넥터인지": 8.7721, "출발_출발로짓": 0.0072, "출발_대기인지": 1.3158, "커넥터인지": 9.3941, "출발로짓": 0.0079, "대기인지": 1.2517, "손실": 38.5561, "밖승": 14, "밖하": 11, "RMSE": 39.3419, "평가": 36, "분": 2.2, "끝시각": "12-08 12:42:41"}, {"회차": 5, "체계": "군집", "출발방식": "아무 데나", "출발_커넥터인지": 0.3749, "출발_출발로짓": 0.0126, "출발_대기인지": 1.7846, "커넥터인지": 0.6181, "출발로짓": 0.0277, "대기인지": 1.7846, "손실": 42.1108, "밖승": 15, "밖하": 13, "RMSE": 53.5529, "평가": 39, "분": 2.3, "끝시각": "12-08 12:40:32"}, {"회차": 4, "체계": "군집", "출발방식": "최선값 흔들기", "출발_커넥터인지": 10.0, "출발_출발로짓": 0.005, "출발_대기인지": 3.0629, "커넥터인지": 7.788, "출발로짓": 0.005, "대기인지": 3.6193, "손실": 40.9103, "밖승": 14, "밖하": 11, "RMSE": 56.6975, "평가": 29, "분": 0.2, "끝시각": "12-08 12:38:11"}, {"회차": 3, "체계": "군집", "출발방식": "아무 데나", "출발_커넥터인지": 3.0724, "출발_출발로짓": 0.2445, "출발_대기인지": 0.9132, "커넥터인지": 2.8862, "출발로짓": 0.4924, "대기인지": 2.6096, "손실": 43.2768, "밖승": 15, "밖하": 10, "RMSE": 53.028, "평가": 64, "분": 4.5, "끝시각": "12-08 12:37:57"}, {"회차": 2, "체계": "군집", "출발방식": "최선값 흔들기", "출발_커넥터인지": 10.0, "출발_출발로짓": 0.005, "출발_대기인지": 3.4003, "커넥터인지": 7.788, "출발로짓": 0.005, "대기인지": 3.6193, "손실": 40.9103, "밖승": 14, "밖하": 11, "RMSE": 56.6975, "평가": 29, "분": 1.9, "끝시각": "12-08 12:33:29"}, {"회차": 1, "체계": "군집", "출발방식": "아무 데나", "출발_커넥터인지": 6.1606, "출발_출발로짓": 0.0054, "출발_대기인지": 0.2507, "커넥터인지": 10.0, "출발로짓": 0.005, "대기인지": 1.9477, "손실": 40.8421, "밖승": 15, "밖하": 11, "RMSE": 50.8162, "평가": 36, "분": 2.7, "끝시각": "12-08 12:31:36"}, {"회차": 0, "체계": "군집", "출발방식": "앞선 최선값", "출발_커넥터인지": 0.5698, "출발_출발로짓": 0.0705, "출발_대기인지": 1.8221, "커넥터인지": 0.5698, "출발로짓": 0.0705, "대기인지": 1.8221, "손실": 41.7689, "밖승": 15, "밖하": 13, "RMSE": 44.6838, "평가": 25, "분": 2.0, "끝시각": "12-08 12:28:57"}]};
-const 체계들 = Object.keys(자료.체계);
-const 색 = { 군집: "var(--series-1)", 원래: "var(--series-2)" };
-const 이름 = { 군집: "세분화 군집 145존", 원래: "원래 행정동 82존" };
-const 쉼표 = v => Math.round(v).toLocaleString("ko-KR");
-const 부호 = v => (v > 0 ? "+" : "") + v.toFixed(0) + "%";
+"use strict";
+/* 권역정산 대시보드(공개.html)와 같은 꼴. 다른 점 : 권역 1개(대전), 지도에 세분화 군집 존 경계 층, 커넥터 인지계수는 공통 1개, 매개변수·회차 표 */
+const 권역들 = ["대전"], 상태 = {}, 지도 = {};
+let 최근 = null;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const 수 = (v, d = 0) => Number(v).toLocaleString("ko-KR", {maximumFractionDigits: d, minimumFractionDigits: d});
+const 부호 = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + 수(Math.abs(v), d);
+const 짧게 = v => v >= 1e6 ? 수(v / 1e6, 1) + "M" : v >= 1e3 ? 수(v / 1e3) + "K" : 수(v);
+const 판정 = (e, 허용) => Math.abs(e) <= 허용 ? "in" : e > 0 ? "pos" : "neg";
+const 판정색 = k => k === "in" ? css("--mid") : k === "pos" ? css("--pos") : css("--neg");
+const el = (태그, 속성 = {}, 글 = "") => { const e = document.createElement(태그); Object.assign(e, 속성); if (글) e.textContent = 글; return e; };
+const NS = "http://www.w3.org/2000/svg";
+const svg = (태그, 속성 = {}) => { const e = document.createElementNS(NS, 태그); for (const k in 속성) e.setAttribute(k, 속성[k]); return e; };
+const 분전 = t => (Date.now() - new Date(t.replace(" ", "T") + "+09:00").getTime()) / 60000;
+
 const tip = document.getElementById("tip");
-const 보이기 = (e, html) => { tip.innerHTML = html; tip.style.display = "block"; const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; };
-const 숨기기 = () => tip.style.display = "none";
-const ns = "http://www.w3.org/2000/svg";
-const el = (n, a, p) => { const e = document.createElementNS(ns, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
-const 체 = 자료.체계;
-
-// 상태 줄 : 마지막 갱신이 15분 넘게 지났으면 멈춘 것으로 봄 (한 회차는 보통 2~5분)
-(function () {
-  const h = 자료.현황, 지남 = (Date.now() - new Date(h.시각.replace(" ", "T") + "+09:00")) / 60000;
-  const [글, 색깔] = h.상태 === "멈춤" ? ["멈춤", "var(--text-secondary)"] : 지남 > 15 ? ["멈춘 것 같음 (갱신 없음)", "var(--warn)"] : ["실행 중", "var(--good)"];
-  const 총 = 체계들.reduce((s, k) => s + 체[k].평가수, 0);
-  document.getElementById("status").innerHTML = `<span class="pill"><span class="dot" style="background:${색깔}"></span>${글}</span>
-    <span>회차 <b>${h.회차}</b></span><span>누적 배정 <b>${쉼표(총)}</b>회</span><span>마지막 갱신 <b>${h.시각}</b> (${지남 < 1 ? "방금" : Math.round(지남) + "분 전"})</span><span>이번 실행 시작 ${h.시작}</span>`;
-})();
-
-// 타일
-for (const k of 체계들) {
-  const o = 체[k].최적;
-  document.getElementById("tiles").insertAdjacentHTML("beforeend", `<div class="tile"><div class="who"><span class="sw" style="background:${색[k]}"></span>${이름[k]}</div>
-    <div class="big">${o.밖승}<small> / 22 역 승차밖</small></div>
-    <div class="row"><span>하차밖 <b>${o.밖하}</b>/22</span><span>RMSE <b>${o.RMSE.toFixed(1)}%</b></span><span>MAPE <b>${o.MAPE.toFixed(1)}%</b></span><span>손실 <b>${o.손실.toFixed(2)}</b></span></div>
-    <div class="row" style="margin-top:4px"><span>커넥터 인지 <b>${o.커넥터인지.toFixed(2)}</b></span><span>출발 로짓 <b>${o.출발로짓.toFixed(3)}</b></span><span>대기 인지 <b>${o.대기인지.toFixed(2)}</b></span></div>
-    <div class="row" style="margin-top:4px">최선 찾은 때 : ${o.회차}회차 · ${o.시각} · 누적 배정 ${쉼표(체[k].평가수)}회</div></div>`);
+function 팁보이기(ev, 제목, 줄들) {
+  tip.replaceChildren(el("div", {className: "t"}, 제목));
+  줄들.forEach(([색, 값, 이름]) => { const r = el("div", {className: "r"}); const i = el("i"); i.style.background = 색; r.append(i, el("b", {}, 값), el("span", {}, 이름)); tip.append(r); });
+  const x = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8), y = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + "px"; tip.style.top = y + "px"; tip.style.opacity = 1;
 }
-if (체계들.length > 1) document.getElementById("leg1").innerHTML = document.getElementById("leg2").innerHTML =
-  체계들.map(k =>`<span><span class="sw" style="background:${색[k]}"></span>${이름[k]}</span>`).join("");
+const 팁숨기기 = () => tip.style.opacity = 0;
 
-// 역별 오차 점그림 (존체계가 둘 이상이면 같은 역끼리 선으로 이음)
-(function () {
-  const 값 = Object.fromEntries(체계들.map(k => [k, Object.fromEntries(체[k].역.map(s => [s.역명, s]))]));
-  const 역 = 체[체계들[0]].역.map(s => s.역명);
-  const W = 1040, 행 = 22, 위 = 24, 아래 = 26, 왼 = 96, 오 = 20, H = 위 + 아래 + 역.length * 행;
-  const 모든 = 역.flatMap(n => 체계들.map(k => 값[k][n]["승차오차%"]));
-  const x0 = -100, x1 = Math.max(100, Math.ceil(Math.max(...모든) / 50) * 50);
-  const X = v => 왼 + (Math.max(x0, Math.min(x1, v)) - x0) / (x1 - x0) * (W - 왼 - 오);
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" }, document.getElementById("dots"));
-  el("rect", { x: X(-10), y: 위 - 6, width: X(10) - X(-10), height: H - 위 - 아래 + 6, fill: "var(--band)" }, svg);
-  for (let t = x0; t <= x1; t += 50) {
-    el("line", { x1: X(t), x2: X(t), y1: 위 - 6, y2: H - 아래, stroke: t === 0 ? "var(--text-secondary)" : "var(--grid)", "stroke-width": 1 }, svg);
-    el("text", { x: X(t), y: H - 8, "text-anchor": "middle" }, svg).textContent = 부호(t);
-  }
-  역.forEach((n, i) => {
-    const y = 위 + i * 행 + 행 / 2 - 4, vs = 체계들.map(k => 값[k][n]["승차오차%"]);
-    el("text", { x: 왼 - 10, y: y + 4, "text-anchor": "end", class: "lab" }, svg).textContent = n;
-    if (vs.length > 1) el("line", { x1: X(Math.min(...vs)), x2: X(Math.max(...vs)), y1: y, y2: y, stroke: "var(--pair)", "stroke-width": 2 }, svg);
-    체계들.forEach((k, j) => el("circle", { cx: X(vs[j]), cy: y, r: 5, fill: 색[k], stroke: "var(--surface-1)", "stroke-width": 2 }, svg));
-    const hit = el("rect", { x: 0, y: y - 행 / 2, width: W, height: 행, fill: "transparent" }, svg);
-    hit.addEventListener("mousemove", e => 보이기(e, `<div class="t">${n}</div>실적 승차 ${쉼표(값[체계들[0]][n].일승차)} · 하차 ${쉼표(값[체계들[0]][n].일하차)}<br>` +
-      체계들.map((k, j) => `<span class="sw" style="background:${색[k]}"></span> 배정 승차 ${쉼표(값[k][n].배정승차)} (${부호(vs[j])}) · 하차 ${쉼표(값[k][n].배정하차)} (${부호(값[k][n]["하차오차%"])})`).join("<br>")));
-    hit.addEventListener("mouseleave", 숨기기);
+function 뼈대() {
+  const main = document.getElementById("main");
+  권역들.forEach(r => {
+    const s = el("section", {id: "s-" + r});
+    s.innerHTML = `
+    <div class="card a-sum">
+      <div class="rhead"><div class="rname"><h2></h2><span class="chip" data-k="chip"></span></div><span class="state" data-k="state"><b></b><span></span></span></div>
+      <div class="hero">
+        <div class="tile"><div class="lab"><i style="background:var(--s1)"></i>승차 범위 안</div><div class="val" data-k="v승"></div><div class="strip" data-k="st승"></div><div class="strip-ends" data-k="se승"></div></div>
+        <div class="tile"><div class="lab"><i style="background:var(--s2)"></i>하차 범위 안</div><div class="val" data-k="v하"></div><div class="strip" data-k="st하"></div><div class="strip-ends" data-k="se하"></div></div>
+      </div>
+      <div class="stats"><div><span>누적 배정</span><b data-k="누적"></b></div><div><span>손실</span><b data-k="손실"></b></div><div><span>최선해 갱신</span><b data-k="최선"></b></div></div>
+      <div class="stats"><div><span>커넥터 인지</span><b data-k="p0"></b></div><div><span>출발 로짓</span><b data-k="p1"></b></div><div><span>대기 인지</span><b data-k="p2"></b></div></div>
+    </div>
+    <div class="card a-map">
+      <div class="ch"><h3>노선 지도</h3><span class="tools"><span class="seg" data-k="lay"><button class="on" data-l="커넥터">커넥터</button><button class="on" data-l="존">세분화 존</button></span><span class="seg" data-k="mode"><button class="on" data-m="승">승차</button><button data-m="하">하차</button></span></span></div>
+      <div class="map" id="map-${r}"></div>
+      <div class="legend"><span><i style="background:var(--mid)"></i>±10% 안</span><span><i style="background:var(--pos)"></i>과대 (+)</span><span><i style="background:var(--neg)"></i>과소 (−)</span><span>원 크기 = 오차 크기</span></div>
+      <div class="legend" data-k="lg2"><span><i class="ring"></i>존 중심</span><span><i class="ln" style="background:var(--line)"></i>존 커넥터</span><span><i class="ln" data-k="lg930"></i><span data-k="lg930t"></span></span><span><i class="ln" style="background:var(--ink2)"></i>세분화 존 경계</span><span><i class="ln" style="background:repeating-linear-gradient(90deg,var(--mute) 0 4px,transparent 4px 7px)"></i>행정동 경계</span><span>인지길이 = 길이 × 커넥터 인지(공통) · 짧을수록 진하게 · 확대하면 숫자</span></div>
+    </div>
+    <div class="card a-conv">
+      <div class="ch"><h3>수렴 추이</h3><span class="chip">가로축 누적 배정</span></div>
+      <div class="pair"><div><p class="sub">범위 안 역 수</p><div class="plot" data-k="cv1"></div></div><div><p class="sub">손실</p><div class="plot" data-k="cv2"></div></div></div>
+      <div class="legend"><span><i class="ln" style="background:var(--s1)"></i>승차</span><span><i class="ln" style="background:var(--s2)"></i>하차</span><span><i class="ln" style="background:var(--ink)"></i>손실</span></div>
+      <details><summary>최근 회차</summary><div class="tbl"><table><thead><tr><th style="text-align:left">회차</th><th style="text-align:left">출발</th><th>끝 손실</th><th>승차 안</th><th>하차 안</th><th>커넥터</th><th>로짓</th><th>대기</th><th>배정</th><th>끝난 때</th></tr></thead><tbody data-k="rd"></tbody></table></div></details>
+    </div>
+    <div class="card a-bars">
+      <div class="ch"><h3>역별 오차율</h3><span class="chip">노선 순서 · ±60% 밖은 끝에서 자름</span></div>
+      <div class="plot" data-k="bars"></div>
+      <div class="legend"><span><i style="background:var(--mid)"></i>±10% 안</span><span><i style="background:var(--pos)"></i>과대</span><span><i style="background:var(--neg)"></i>과소</span></div>
+      <details><summary>역별 표</summary><div class="tbl"><table><thead><tr><th style="text-align:left">역</th><th>승차 실적</th><th>배정</th><th>오차%</th><th>하차 실적</th><th>배정</th><th>오차%</th></tr></thead><tbody data-k="tb"></tbody></table></div></details>
+    </div>`;
+    s.querySelector("h2").textContent = r;
+    main.append(s);
+    상태[r] = {모드: "승", 커넥터: true, 존: true};
+    const 모드단추 = s.querySelectorAll('[data-k="mode"] button');
+    모드단추.forEach(b => b.onclick = () => {
+      모드단추.forEach(x => x.classList.toggle("on", x === b));
+      상태[r].모드 = b.dataset.m; 지도칠하기(r);
+    });
+    s.querySelectorAll('[data-k="lay"] button').forEach(b => b.onclick = () => {
+      상태[r][b.dataset.l] = !상태[r][b.dataset.l]; b.classList.toggle("on", 상태[r][b.dataset.l]); 지도[r].키 = ""; 지도칠하기(r);
+    });
+    if (window.L) {
+      const m = L.map("map-" + r, {zoomControl: false, scrollWheelZoom: false, attributionControl: true, zoomSnap: .25});
+      const 어두움 = matchMedia("(prefers-color-scheme: dark)").matches;
+      L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${어두움 ? "Dark" : "Light"}_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+        {maxZoom: 17, maxNativeZoom: 13, attribution: "Esri · OSM"}).addTo(m);  // 한국은 14단계부터 타일이 없어 13단계를 늘려 쓴다
+      L.control.zoom({position: "bottomright"}).addTo(m);
+      m.attributionControl.setPrefix(false);
+      // 층 순서: 행정동·세분화 존 경계(370) < 존 커넥터(380) < 존 중심(390) < 노선(400) < 승하차 커넥터(420) < 역(450)
+      m.createPane("dong").style.zIndex = 370; m.createPane("conn").style.zIndex = 380; m.createPane("zone").style.zIndex = 390;
+      m.createPane("c930").style.zIndex = 420; m.createPane("stn").style.zIndex = 450;
+      지도[r] = {m, 선: [], 점: [], 그림: L.canvas({pane: "conn", padding: .3}), 존그림: L.canvas({pane: "zone", padding: .3}),
+                 역그림: L.canvas({pane: "c930", padding: .3}), 동그림: L.canvas({pane: "dong", padding: .3}), 층: null, 키: ""};
+      m.on("zoomend moveend", () => 길이글(r));
+    }
   });
-})();
+}
 
-// 최선 손실 계단선
-(function () {
-  const W = 1040, H = 280, 왼 = 52, 오 = 20, 위 = 12, 아래 = 30;
-  const 최대회 = Math.max(...체계들.map(k => 체[k].평가수));
-  const 모든 = 체계들.flatMap(k => 체[k].수렴.손실);
-  const y0 = Math.floor(Math.min(...모든) / 5) * 5, y1 = Math.ceil(Math.max(...모든) / 5) * 5;
-  const X = i => 왼 + (i - 1) / Math.max(1, 최대회 - 1) * (W - 왼 - 오), Y = v => 위 + (y1 - v) / Math.max(1, y1 - y0) * (H - 위 - 아래);
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" }, document.getElementById("conv"));
-  for (let t = y0; t <= y1; t += 5) {
-    el("line", { x1: 왼, x2: W - 오, y1: Y(t), y2: Y(t), stroke: "var(--grid)" }, svg);
-    el("text", { x: 왼 - 8, y: Y(t) + 4, "text-anchor": "end" }, svg).textContent = t;
+function 지도칠하기(r) {
+  const d = 상태[r].자료, g = 지도[r], 허용 = 최근 && 최근.허용, 키 = 상태[r].모드;
+  if (!d || !g) return;
+  if (!g.선.length) {
+    const 위치 = d.역.map(s => [s.위도, s.경도]);
+    g.선.push(L.polyline(위치, {color: css("--surface"), weight: 9, opacity: 1}).addTo(g.m));
+    g.선.push(L.polyline(위치, {color: css("--line"), weight: 4, opacity: .8, lineJoin: "round"}).addTo(g.m));
   }
-  const 눈금 = Math.max(10, Math.ceil(최대회 / 8 / 10) * 10);
-  for (let t = 눈금; t <= 최대회; t += 눈금) el("text", { x: X(t), y: H - 10, "text-anchor": "middle" }, svg).textContent = 쉼표(t);
-  for (const k of 체계들) {
-    const s = 체[k].수렴;
-    let d = `M${X(s.회[0])},${Y(s.손실[0])}`;
-    for (let i = 1; i < s.회.length; i++) d += `H${X(s.회[i])}V${Y(s.손실[i])}`;
-    el("path", { d, fill: "none", stroke: 색[k], "stroke-width": 2 }, svg);
+  g.m.invalidateSize(false);
+  const 폭 = g.m.getSize().x, 둘레 = Math.min(36, 폭 * .08);
+  if (!g.맞춤 && 폭 > 0) {
+    g.m.fitBounds(g.선[0].getBounds(), {paddingTopLeft: [둘레, 둘레], paddingBottomRight: [Math.min(110, 폭 * .3), 둘레]});
+    g.맞춤 = true;
   }
-  const 선 = el("line", { y1: 위, y2: H - 아래, stroke: "var(--text-secondary)", visibility: "hidden" }, svg);
-  const hit = el("rect", { x: 왼, y: 위, width: W - 왼 - 오, height: H - 위 - 아래, fill: "transparent" }, svg);
-  hit.addEventListener("mousemove", e => {
-    const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W;
-    const i = Math.max(1, Math.min(최대회, Math.round(1 + (px - 왼) / (W - 왼 - 오) * (최대회 - 1))));
-    선.setAttribute("x1", X(i)); 선.setAttribute("x2", X(i)); 선.setAttribute("visibility", "visible");
-    보이기(e, `<div class="t">${쉼표(i)}번째 배정까지</div>` + 체계들.map(k => { const s = 체[k].수렴; let j = -1; s.회.forEach((r, n) => { if (r <= i) j = n; });
-      return j < 0 ? "" : `<span class="sw" style="background:${색[k]}"></span> ${이름[k]} : 최선 손실 ${s.손실[j].toFixed(2)} · 승차밖 ${s.밖승[j]}<br>`; }).join(""));
+  g.점.forEach(x => x.remove()); g.점 = [];
+  [...d.역].sort((a, b) => Math.abs(a[키]) - Math.abs(b[키])).forEach(s => {
+    const e = s[키], k = 판정(e, 허용), 밖 = k !== "in";
+    const 반지름 = 밖 ? 6 + Math.min(Math.abs(e), 60) / 60 * 10 : 5;
+    const c = L.circleMarker([s.위도, s.경도], {pane: "stn", radius: 반지름, color: css("--surface"), weight: 2, fillColor: 판정색(k), fillOpacity: 1}).addTo(g.m);
+    const 글 = el("span"); 글.append(document.createTextNode(s.역 + " "), el("b", {}, 부호(e) + "%"));
+    c.bindTooltip(글, {permanent: 밖, direction: "right", offset: [반지름 + 2, 0], className: "lbl"});
+    const 팝 = el("div"); 팝.append(el("b", {}, s.역), el("br"),
+      document.createTextNode(`승차 ${수(s.실승)} → ${수(s.배승)} (${부호(s.승)}%)`), el("br"),
+      document.createTextNode(`하차 ${수(s.실하)} → ${수(s.배하)} (${부호(s.하)}%)`));
+    c.bindPopup(팝);
+    g.점.push(c);
   });
-  hit.addEventListener("mouseleave", () => { 숨기기(); 선.setAttribute("visibility", "hidden"); });
-})();
+  커넥터칠하기(r);
+}
 
-// 최근 회차 표
-document.getElementById("rounds").innerHTML = 자료.회차.length ? `<table><tr><th>회차</th><th class="l">존체계</th><th class="l">출발</th><th>끝 손실</th><th>승차밖</th><th>하차밖</th><th>RMSE</th><th>커넥터 인지</th><th>출발 로짓</th><th>대기 인지</th><th>배정</th><th>분</th><th>끝난 때</th></tr>` +
-  자료.회차.map(r => `<tr><td>${r.회차}</td><td class="l"><span class="sw" style="background:${색[r.체계]}"></span> ${이름[r.체계]}</td><td class="l">${r.출발방식}</td><td>${r.손실.toFixed(2)}</td><td>${r.밖승}/22</td><td>${r.밖하}/22</td><td>${r.RMSE.toFixed(1)}%</td><td>${r.커넥터인지.toFixed(2)}</td><td>${r.출발로짓.toFixed(3)}</td><td>${r.대기인지.toFixed(2)}</td><td>${r.평가}</td><td>${r.분}</td><td>${r.끝시각}</td></tr>`).join("") + `</table>`
-  : `<div class="note">첫 회차가 끝나면 여기 나옵니다.</div>`;
+/* 커넥터 인지길이 = 길이 × 인지계수. 존 커넥터는 공통 1개(정산값), 승하차(930)는 생 망 그대로 1. 짧을수록 진하고 굵게: 0.1~20km 를 1~0 으로 */
+let 커넥터망 = null, 동망 = null;
+const 세기 = x => Math.max(0, Math.min(1, (Math.log10(20) - Math.log10(x)) / Math.log10(200)));
+const km = x => x < 1 ? 수(x * 1000) + "m" : 수(x, x < 10 ? 1 : 0) + "km";
+function 팁글(제목, 길이, 계수) {
+  const e = el("span");
+  e.append(document.createTextNode(제목 + " · 인지길이 "), el("b", {}, km(길이 * 계수)), document.createTextNode(` (실제 ${km(길이)} × ${수(계수, 계수 < 1 ? 2 : 1)})`));
+  return e;
+}
+function 동칠하기(r) {
+  const g = 지도[r];
+  if (!g || !동망 || !동망[r]) return;
+  if (!g.동) g.동 = L.geoJSON(동망[r].동, {renderer: g.동그림, interactive: false, style: {color: css("--mute"), weight: 1.2, opacity: .8, dashArray: "4 3", fill: false}}).addTo(g.m);
+  if (!g.군집) g.군집 = L.geoJSON(동망[r].군집, {renderer: g.동그림, style: {color: css("--ink2"), weight: .9, opacity: .7, fill: true, fillOpacity: 0}})
+    .eachLayer(l => l.bindTooltip(l.feature.properties.n, {sticky: true, className: "lbl"})).addTo(g.m);
+  g.군집.setStyle({opacity: 상태[r].존 ? .7 : 0});
+  if (상태[r].존) g.군집.addTo(g.m); else g.군집.remove();
+}
+function 길이글(r) {
+  const g = 지도[r];
+  if (!g) return;
+  if (g.글) { g.글.remove(); g.글 = null; }
+  if (!g.선목록 || g.m.getZoom() < 14) return;
+  const 범위 = g.m.getBounds(), 층 = L.layerGroup();
+  let n = 0;
+  for (const [가, 나, 값] of g.선목록) {
+    const 가운데 = [(가[0] + 나[0]) / 2, (가[1] + 나[1]) / 2];
+    if (!범위.contains(가운데)) continue;
+    if (++n > 160) break;
+    층.addLayer(L.tooltip({permanent: true, direction: "center", className: "cl", interactive: false}).setLatLng(가운데).setContent(km(값)));
+  }
+  g.글 = 층.addTo(g.m);
+}
+function 커넥터칠하기(r) {
+  const g = 지도[r], d = 상태[r].자료, 망 = 커넥터망 && 커넥터망[r], 키 = 상태[r].모드;
+  const s = document.getElementById("s-" + r), 승차 = 키 === "승", 역색 = css(승차 ? "--s1" : "--s2");
+  s.querySelector('[data-k="lg930"]').style.background = 역색;
+  s.querySelector('[data-k="lg930t"]').textContent = (승차 ? "승차" : "하차") + " 커넥터(생 망 그대로)";
+  동칠하기(r);
+  const 계수 = d && d.매개 ? d.매개.커넥터인지 : null;
+  const 열쇠 = [상태[r].커넥터, 키, 계수, !!망].join("|");
+  if (!g || g.키 === 열쇠) return;
+  g.키 = 열쇠;
+  if (g.층) { g.층.remove(); g.층 = null; }
+  g.선목록 = null;
+  if (!상태[r].커넥터 || !망 || 계수 === null) { 길이글(r); return; }
+  const 층 = L.layerGroup(), 선색 = css("--line"), 방향 = 승차 ? "출발" : "도착", 목록 = [];
+  망.c999.forEach(c => {
+    const z = 망.존[c[0]], 길이 = c[3], 인지 = 길이 * 계수, t = 세기(Math.max(인지, .01)), 가 = [z[1], z[2]], 나 = [c[1], c[2]];
+    목록.push([가, 나, 인지]);
+    층.addLayer(L.polyline([가, 나], {renderer: g.그림, color: 선색, weight: .6 + 2.4 * t, opacity: .12 + .75 * t})
+      .bindTooltip(() => 팁글(`${z[0]} ${방향} 커넥터`, 길이, 계수), {sticky: true, className: "lbl"}));
+  });
+  const 역위치 = Object.fromEntries(d.역.map(x => [x.역, [x.위도, x.경도]])), 길이930 = 망.길이930 || .232;
+  망.c930.forEach(c => {
+    const p = 역위치[c[0]];
+    if (!p) return;
+    const 인지 = 길이930, t = 세기(인지);
+    목록.push([[c[1], c[2]], p, 인지]);
+    층.addLayer(L.polyline([[c[1], c[2]], p], {renderer: g.역그림, color: 역색, weight: 1.5 + 2.5 * t, opacity: .35 + .6 * t, lineCap: "round"})
+      .bindTooltip(() => 팁글(`${c[0]} ${승차 ? "승차" : "하차"} 커넥터`, 길이930, 1), {sticky: true, className: "lbl"}));
+  });
+  const 면 = css("--surface"), 테 = css("--ink2");
+  망.존.forEach(z => 층.addLayer(L.circleMarker([z[1], z[2]], {renderer: g.존그림, radius: 2.5, color: 테, weight: 1, fillColor: 면, fillOpacity: 1})
+    .bindTooltip(z[0], {className: "lbl"})));
+  층.addTo(g.m); g.층 = 층;
+  g.선목록 = 목록; 길이글(r);
+}
 
-// 역별 표
-(function () {
-  const 값 = Object.fromEntries(체계들.map(k => [k, Object.fromEntries(체[k].역.map(s => [s.역명, s]))]));
-  const 머리 = 체계들.length > 1 ? k => 이름[k] + " " : () => "";
-  document.getElementById("stations").innerHTML = `<table><tr><th>역</th><th>실적 승차</th>` + 체계들.map(k => `<th>${머리(k)}배정 승차</th><th>오차</th>`).join("") +
-    `<th>실적 하차</th>` + 체계들.map(k => `<th>${머리(k)}배정 하차</th><th>오차</th>`).join("") + `</tr>` +
-    체[체계들[0]].역.map(s => `<tr><td>${s.역명}</td><td>${쉼표(s.일승차)}</td>` + 체계들.map(k => `<td>${쉼표(값[k][s.역명].배정승차)}</td><td>${부호(값[k][s.역명]["승차오차%"])}</td>`).join("") +
-      `<td>${쉼표(s.일하차)}</td>` + 체계들.map(k => `<td>${쉼표(값[k][s.역명].배정하차)}</td><td>${부호(값[k][s.역명]["하차오차%"])}</td>`).join("") + `</tr>`).join("") + `</table>`;
-})();
+/* 계단선 그래프 하나(축 하나). 값들: [{이름, 색, f}] */
+function 선그래프(상자, 점들, 값들, 최대, 끝라벨) {
+  const W = Math.max(200, 상자.clientWidth), H = 150, L0 = 30, R0 = 끝라벨 ? 46 : 8, T0 = 8, B0 = 22;
+  const pw = W - L0 - R0, ph = H - T0 - B0, x끝 = 점들[점들.length - 1][0] || 1;
+  const X = v => L0 + v / x끝 * pw, Y = v => T0 + ph - v / 최대 * ph;
+  const s = svg("svg", {viewBox: `0 0 ${W} ${H}`, height: H});
+  [0, .5, 1].forEach(t => {
+    const y = T0 + ph * (1 - t);
+    s.append(svg("line", {x1: L0, x2: L0 + pw, y1: y, y2: y, stroke: t === 0 ? css("--axis") : css("--grid"), "stroke-width": 1}));
+    const tx = svg("text", {x: L0 - 6, y: y + 3, "text-anchor": "end"}); tx.textContent = 수(최대 * t); s.append(tx);
+  });
+  [0, .5, 1].forEach(t => { const tx = svg("text", {x: L0 + pw * t, y: H - 6, "text-anchor": t === 0 ? "start" : t === 1 ? "end" : "middle"}); tx.textContent = 짧게(x끝 * t); s.append(tx); });
+  값들.forEach(v => {
+    let d = "", 앞 = null;
+    점들.forEach(p => { const x = X(p[0]), y = Y(v.f(p)); d += 앞 === null ? `M${x},${y}` : `L${x},${앞}L${x},${y}`; 앞 = y; });
+    if (v.면) s.append(svg("path", {d: d + `L${X(x끝)},${Y(0)}L${X(0)},${Y(0)}Z`, fill: v.색, opacity: .05}));
+    s.append(svg("path", {d, fill: "none", stroke: v.색, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}));
+    const 끝 = 점들[점들.length - 1];
+    s.append(svg("circle", {cx: X(끝[0]), cy: Y(v.f(끝)), r: 4, fill: v.색, stroke: css("--surface"), "stroke-width": 2}));
+    if (끝라벨) { const tx = svg("text", {x: X(끝[0]) + 8, y: Y(v.f(끝)) + 4, class: "end"}); tx.textContent = v.이름 + " " + 수(v.f(끝)); s.append(tx); }
+  });
+  const 십자 = svg("line", {y1: T0, y2: T0 + ph, stroke: css("--mute"), "stroke-width": 1, opacity: 0});
+  const 판 = svg("rect", {x: L0, y: T0, width: pw, height: ph, fill: "transparent"});
+  s.append(십자, 판);
+  판.addEventListener("pointermove", ev => {
+    const b = s.getBoundingClientRect(), 값x = (ev.clientX - b.left - L0) / pw * x끝;
+    let lo = 0, hi = 점들.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (점들[m][0] <= 값x) lo = m; else hi = m - 1; }
+    const p = 점들[lo]; 십자.setAttribute("x1", X(Math.max(0, 값x))); 십자.setAttribute("x2", X(Math.max(0, 값x))); 십자.setAttribute("opacity", .6);
+    팁보이기(ev, `누적 ${수(Math.max(0, 값x))}회`, 값들.map(v => [v.색, 수(v.f(p), v.소수 || 0), v.이름]));
+  });
+  판.addEventListener("pointerleave", () => { 십자.setAttribute("opacity", 0); 팁숨기기(); });
+  상자.replaceChildren(s);
+}
+
+/* 역별 오차율: 승차 | 하차 두 판(작은 배수), 같은 역 순서·같은 축 */
+function 막대그래프(상자, 역들, 허용) {
+  const W = Math.max(300, 상자.clientWidth), 줄 = 22, 이름폭 = Math.min(118, Math.max(84, W * .2)), 틈 = 18;
+  const 판폭 = (W - 이름폭 - 틈) / 2, 축 = 60, T0 = 22, H = T0 + 역들.length * 줄 + 20;
+  const s = svg("svg", {viewBox: `0 0 ${W} ${H}`, height: H});
+  [["승", "승차", 0], ["하", "하차", 1]].forEach(([키, 이름, k]) => {
+    const x0 = 이름폭 + k * (판폭 + 틈), cx = x0 + 판폭 / 2, X = v => cx + Math.max(-축, Math.min(축, v)) / 축 * 판폭 / 2;
+    const 제목 = svg("text", {x: cx, y: 12, "text-anchor": "middle", class: "end"}); 제목.textContent = 이름; s.append(제목);
+    s.append(svg("rect", {x: X(-허용), y: T0 - 4, width: X(허용) - X(-허용), height: 역들.length * 줄 + 4, fill: css("--band"), rx: 3}));
+    [-60, -30, 0, 30, 60].forEach(v => {
+      if (v) s.append(svg("line", {x1: X(v), x2: X(v), y1: T0 - 4, y2: T0 + 역들.length * 줄, stroke: css("--grid"), "stroke-width": 1}));
+      const tx = svg("text", {x: X(v), y: H - 4, "text-anchor": v === -60 ? "start" : v === 60 ? "end" : "middle"}); tx.textContent = (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v); s.append(tx);
+    });
+    역들.forEach((st, i) => {
+      const e = st[키], kk = 판정(e, 허용), y = T0 + i * 줄 + 4, h = 줄 - 8, a = X(0), b = X(e);
+      const w = Math.max(1.5, Math.abs(b - a)), x = Math.min(a, b), r = Math.min(4, w / 2);
+      const d = e >= 0 ? `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`
+                       : `M${x + w},${y}H${x + r}Q${x},${y} ${x},${y + r}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w}Z`;
+      const 막 = svg("path", {d, fill: 판정색(kk)}); s.append(막);
+      if (kk !== "in") {
+        const 넘침 = Math.abs(e) > 축, tx = svg("text", {x: e > 0 ? Math.min(b + 4, x0 + 판폭 - 2) : Math.max(b - 4, x0 + 2), y: y + h - 3, "text-anchor": e > 0 ? (넘침 ? "end" : "start") : (넘침 ? "start" : "end")});
+        tx.textContent = 부호(e, 0); if (넘침) tx.setAttribute("fill", "#fff"); s.append(tx);
+      }
+      const 판 = svg("rect", {x: x0, y: T0 + i * 줄, width: 판폭, height: 줄, fill: "transparent"});
+      판.addEventListener("pointermove", ev => { 막.setAttribute("opacity", .75); 팁보이기(ev, st.역 + " · " + 이름, [[판정색(kk), 부호(e) + "%", `실적 ${수(st["실" + 키])} · 배정 ${수(st["배" + 키])}`]]); });
+      판.addEventListener("pointerleave", () => { 막.setAttribute("opacity", 1); 팁숨기기(); });
+      s.append(판);
+    });
+    s.append(svg("line", {x1: X(0), x2: X(0), y1: T0 - 4, y2: T0 + 역들.length * 줄, stroke: css("--axis"), "stroke-width": 1}));
+  });
+  역들.forEach((st, i) => { const tx = svg("text", {x: 이름폭 - 10, y: T0 + i * 줄 + 줄 / 2 + 4, "text-anchor": "end"}); tx.setAttribute("style", "font-size:12px;fill:var(--ink2)"); tx.textContent = st.역; s.append(tx); });
+  상자.replaceChildren(s);
+}
+
+function 띠(상자, 끝상자, 역들, 키, 허용) {
+  상자.replaceChildren(...역들.map(st => { const k = 판정(st[키], 허용), sp = el("span", {className: k}); sp.title = `${st.역} ${부호(st[키])}%`; return sp; }));
+  끝상자.replaceChildren(el("span", {}, 역들[0].역), el("span", {}, 역들[역들.length - 1].역));
+}
+
+function 그리기(자료) {
+  최근 = 자료;
+  const 허용 = 자료.허용;
+  권역들.forEach(r => {
+    const d = 자료.권역[r], s = document.getElementById("s-" + r), n = d.역.length, q = k => s.querySelector(`[data-k="${k}"]`);
+    상태[r].자료 = d;
+    const 안 = 키 => d.역.filter(x => Math.abs(x[키]) <= 허용).length;
+    ["승", "하"].forEach(키 => {
+      const v = q("v" + 키); v.replaceChildren(document.createTextNode(안(키)), el("small", {}, "/ " + n));
+      띠(q("st" + 키), q("se" + 키), d.역, 키, 허용);
+    });
+    q("chip").textContent = `1호선 · ${n}개 역 · 세분화 ${d.존수}존 · ${d.회차}회차`;
+    q("누적").textContent = 수(d.누적);
+    q("손실").textContent = 수(d.손실, 2);
+    q("최선").textContent = (d.최선시각 || "").slice(5, 16).replace("-", "/");
+    q("p0").textContent = 수(d.매개.커넥터인지, 2);
+    q("p1").textContent = 수(d.매개.출발로짓, 3);
+    q("p2").textContent = 수(d.매개.대기인지, 2);
+    const 지남 = d.시각 ? 분전(d.시각) : 1e9, 멈춤 = d.상태 === "멈춤" || 지남 > 15;
+    const st = q("state"); st.classList.toggle("bad", 멈춤); st.querySelector("span").textContent = 멈춤 ? "멈춤" : "정산 중";
+    const 점 = d.점, 최대손실 = Math.ceil(Math.max(...점.map(p => p[1])) / 10) * 10;
+    선그래프(q("cv1"), 점, [{이름: "승차", 색: css("--s1"), f: p => n - p[2]}, {이름: "하차", 색: css("--s2"), f: p => n - p[3]}], n, true);
+    선그래프(q("cv2"), 점, [{이름: "손실", 색: css("--ink"), f: p => p[1], 면: true, 소수: 2}], 최대손실, false);
+    막대그래프(q("bars"), d.역, 허용);
+    const 칸 = v => el("td", {className: "e " + 판정(v, 허용)}, 부호(v));
+    q("tb").replaceChildren(...d.역.map(x => { const tr = el("tr"); tr.append(el("td", {className: "n"}, x.역), el("td", {}, 수(x.실승)), el("td", {}, 수(x.배승)), 칸(x.승), el("td", {}, 수(x.실하)), el("td", {}, 수(x.배하)), 칸(x.하)); return tr; }));
+    q("rd").replaceChildren(...d.회차표.map(x => { const tr = el("tr"); tr.append(el("td", {className: "n"}, x.회차), el("td", {className: "n"}, x.출발방식), el("td", {}, 수(x.손실, 2)), el("td", {}, `${n - x.밖승}/${n}`), el("td", {}, `${n - x.밖하}/${n}`),
+      el("td", {}, 수(x.커넥터인지, 2)), el("td", {}, 수(x.출발로짓, 3)), el("td", {}, 수(x.대기인지, 2)), el("td", {}, x.평가), el("td", {}, x.끝시각.slice(0, 11).replace("-", "/"))); return tr; }));
+    지도칠하기(r);
+  });
+  const 지남 = 분전(자료.만든때);
+  document.getElementById("stamp").textContent = (지남 > 20 ? `${Math.round(지남)}분 전 · ` : "") + 자료.만든때.slice(5, 16).replace("-", "/") + " 기준";
+  document.getElementById("live").classList.toggle("stale", 지남 > 20);
+  document.getElementById("main").classList.remove("dim");
+}
+
+async function 읽기() {
+  if (!동망) fetch("dongs.json?v=1").then(r => r.ok ? r.json() : null).then(j => { if (j) { 동망 = j; 권역들.forEach(동칠하기); } }).catch(() => {});
+  if (!커넥터망) fetch("connectors.json?v=1").then(r => r.ok ? r.json() : null).then(j => { if (j) { 커넥터망 = j; 권역들.forEach(r => { if (지도[r]) 지도[r].키 = ""; 지도칠하기(r); }); } }).catch(() => {});
+  try {
+    const r = await fetch("data.json?t=" + Date.now(), {cache: "no-store"});
+    if (r.ok) 그리기(await r.json());
+  } catch (e) {}
+}
+let 늦춤; addEventListener("resize", () => { clearTimeout(늦춤); 늦춤 = setTimeout(() => 최근 && 그리기(최근), 150); });
+뼈대(); 읽기(); setInterval(읽기, 30000);
 </script>
 </body>
 </html>
