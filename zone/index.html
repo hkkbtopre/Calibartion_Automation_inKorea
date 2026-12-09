@@ -112,11 +112,11 @@ footer{margin-top:24px;font-size:11px;color:var(--mute);text-align:center}
 <body>
 <div class="wrap">
 <header>
-  <div><div class="eyebrow">파이썬 배정 엔진 · 대전·세종 세분화 존체계(인구·종사자, 동마다 2~3개, Rook 연결·포위 금지·면적 ±20%) · 센트로이드 커넥터 : 존마다 자기 세분화 존 안(선까지) 가까운 노드 3개부터, 길이 0.001~3km(0.1 단위) 전수 탐색, 한 바퀴마다 하나씩 추가 · 생 2023 KTDB 망 · 허용범위 ±10%</div><h1>세분화 존체계 정산 현황</h1></div>
+  <div><div class="eyebrow">파이썬 배정 엔진 · 대전·세종 세분화 존체계(인구·종사자, 동마다 2~3개, Rook 연결·포위 금지·면적 ±20%) · 센트로이드 커넥터 : 1호선 역마다 가까운 도로 노드 2개 + 존마다 자기 세분화 존 안(선까지) 가까운 노드 3개부터, 길이 0.001~3km(0.1 단위) 전수 탐색, 한 바퀴마다 하나씩 추가 · 생 2023 KTDB 망 · 허용범위 ±10%</div><h1>세분화 존체계 정산 현황</h1></div>
   <div class="live" id="live"><i></i><span id="stamp">불러오는 중</span></div>
 </header>
 <main id="main"></main>
-<footer>지도 © OpenStreetMap · Esri · 역·존·커넥터 위치는 KTDB 망 좌표(KATEC) 변환값 · 행정동·집계구 경계 통계청 · 존별 센트로이드 커넥터 길이만 정산(출발 로짓 0.1·대기 인지 1.0 고정), 지하철역 승하차 커넥터는 가장 가까운 도로 노드 1개, 역별 보정 없음</footer>
+<footer>지도 © OpenStreetMap · Esri · 역·존·커넥터 위치는 KTDB 망 좌표(KATEC) 변환값 · 행정동·집계구 경계 통계청 · 존별 센트로이드 커넥터·1호선 역 승하차 커넥터 길이만 정산(출발 로짓 0.1·대기 인지 1.0 고정), 지하철역 승하차 커넥터는 가장 가까운 도로 노드 1개, 역별 보정 없음</footer>
 </div>
 <div class="tip" id="tip"></div>
 <script>
@@ -271,7 +271,7 @@ function 커넥터칠하기(r) {
   const g = 지도[r], d = 상태[r].자료, 망 = 커넥터망 && 커넥터망[r], 키 = 상태[r].모드;
   const s = document.getElementById("s-" + r), 승차 = 키 === "승", 역색 = css(승차 ? "--s1" : "--s2");
   s.querySelector('[data-k="lg930"]').style.background = 역색;
-  s.querySelector('[data-k="lg930t"]').textContent = (승차 ? "승차" : "하차") + " 커넥터(생 망 그대로)";
+  s.querySelector('[data-k="lg930t"]').textContent = (승차 ? "승차" : "하차") + (d && d.c930 && d.c930.length ? " 커넥터(역마다 2개, 길이 정산)" : " 커넥터(생 망 그대로)");
   동칠하기(r);
   const 계수 = 1, c999 = d && d.c999 ? d.c999 : (망 ? 망.c999 : null);   // 존 커넥터는 존마다 길이를 정산하므로 인지계수 1, 위치·길이는 data.json 의 현재값
   const 열쇠 = [상태[r].커넥터, 키, d && d.누적, !!망].join("|");
@@ -288,13 +288,14 @@ function 커넥터칠하기(r) {
       .bindTooltip(() => 팁글(`${z[0]} ${방향} 커넥터`, 길이, 계수), {sticky: true, className: "lbl"}));
   });
   const 역위치 = Object.fromEntries(d.역.map(x => [x.역, [x.위도, x.경도]])), 길이930 = 망.길이930 || .232;
-  망.c930.forEach(c => {
+  const c930 = d.c930 && d.c930.length ? d.c930 : 망.c930.map(c => [c[0], c[1], c[2], 길이930]);   // 역 커넥터도 정산 : 위치·길이는 data.json 의 현재값
+  c930.forEach(c => {
     const p = 역위치[c[0]];
     if (!p) return;
-    const 인지 = 길이930, t = 세기(인지);
+    const 인지 = c[3], t = 세기(Math.max(인지, .01));
     목록.push([[c[1], c[2]], p, 인지]);
     층.addLayer(L.polyline([[c[1], c[2]], p], {renderer: g.역그림, color: 역색, weight: 1.5 + 2.5 * t, opacity: .35 + .6 * t, lineCap: "round"})
-      .bindTooltip(() => 팁글(`${c[0]} ${승차 ? "승차" : "하차"} 커넥터`, 길이930, 1), {sticky: true, className: "lbl"}));
+      .bindTooltip(() => 팁글(`${c[0]} ${승차 ? "승차" : "하차"} 커넥터`, c[3], 1), {sticky: true, className: "lbl"}));
   });
   const 면 = css("--surface"), 테 = css("--ink2");
   망.존.forEach(z => 층.addLayer(L.circleMarker([z[1], z[2]], {renderer: g.존그림, radius: 2.5, color: 테, weight: 1, fillColor: 면, fillOpacity: 1})
