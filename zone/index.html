@@ -116,7 +116,7 @@ footer{margin-top:24px;font-size:11px;color:var(--mute);text-align:center}
   <div class="live" id="live"><i></i><span id="stamp">불러오는 중</span></div>
 </header>
 <main id="main"></main>
-<footer>지도 © OpenStreetMap · Esri · 역·존·커넥터 위치는 KTDB 망 좌표(KATEC) 변환값 · 행정동·집계구 경계 통계청 · 존별 센트로이드 커넥터·1호선 역 승하차 커넥터 길이만 정산(출발 로짓 0.1·대기 인지 1.0 고정), 지하철역 승하차 커넥터는 가장 가까운 도로 노드 1개, 역별 보정 없음</footer>
+<footer>지도 © OpenStreetMap · Esri · 역·존·커넥터 위치는 KTDB 망 좌표(KATEC) 변환값 · 행정동·집계구 경계 통계청 · 존별 센트로이드 커넥터·1호선 역 승하차 커넥터 길이만 정산(방향별 : 승차 화면 = 출발·승차 방향, 하차 화면 = 도착·하차 방향)(출발 로짓 0.1·대기 인지 1.0 고정), 지하철역 승하차 커넥터는 가장 가까운 도로 노드 1개, 역별 보정 없음</footer>
 </div>
 <div class="tip" id="tip"></div>
 <script>
@@ -271,7 +271,7 @@ function 커넥터칠하기(r) {
   const g = 지도[r], d = 상태[r].자료, 망 = 커넥터망 && 커넥터망[r], 키 = 상태[r].모드;
   const s = document.getElementById("s-" + r), 승차 = 키 === "승", 역색 = css(승차 ? "--s1" : "--s2");
   s.querySelector('[data-k="lg930"]').style.background = 역색;
-  s.querySelector('[data-k="lg930t"]').textContent = (승차 ? "승차" : "하차") + (d && d.c930 && d.c930.length ? " 커넥터(역마다 2개, 길이 정산)" : " 커넥터(생 망 그대로)");
+  s.querySelector('[data-k="lg930t"]').textContent = (승차 ? "승차" : "하차") + (d && d.c930 && d.c930.length ? " 커넥터(역마다 2개, 방향별 길이 정산)" : " 커넥터(생 망 그대로)");
   동칠하기(r);
   const 계수 = 1, c999 = d && d.c999 ? d.c999 : (망 ? 망.c999 : null);   // 존 커넥터는 존마다 길이를 정산하므로 인지계수 1, 위치·길이는 data.json 의 현재값
   const 열쇠 = [상태[r].커넥터, 키, d && d.누적, !!망].join("|");
@@ -282,7 +282,7 @@ function 커넥터칠하기(r) {
   if (!상태[r].커넥터 || !망 || !c999) { 길이글(r); return; }
   const 층 = L.layerGroup(), 선색 = css("--line"), 방향 = 승차 ? "출발" : "도착", 목록 = [];
   c999.forEach(c => {
-    const z = 망.존[c[0]], 길이 = c[3], 인지 = 길이 * 계수, t = 세기(Math.max(인지, .01)), 가 = [z[1], z[2]], 나 = [c[1], c[2]];
+    const z = 망.존[c[0]], 길이 = (!승차 && c.length > 4) ? c[4] : c[3], 인지 = 길이 * 계수, t = 세기(Math.max(인지, .01)), 가 = [z[1], z[2]], 나 = [c[1], c[2]];
     목록.push([가, 나, 인지]);
     층.addLayer(L.polyline([가, 나], {renderer: g.그림, color: 선색, weight: .6 + 2.4 * t, opacity: .12 + .75 * t})
       .bindTooltip(() => 팁글(`${z[0]} ${방향} 커넥터`, 길이, 계수), {sticky: true, className: "lbl"}));
@@ -292,10 +292,10 @@ function 커넥터칠하기(r) {
   c930.forEach(c => {
     const p = 역위치[c[0]];
     if (!p) return;
-    const 인지 = c[3], t = 세기(Math.max(인지, .01));
+    const 인지 = (!승차 && c.length > 4) ? c[4] : c[3], t = 세기(Math.max(인지, .01));
     목록.push([[c[1], c[2]], p, 인지]);
     층.addLayer(L.polyline([[c[1], c[2]], p], {renderer: g.역그림, color: 역색, weight: 1.5 + 2.5 * t, opacity: .35 + .6 * t, lineCap: "round"})
-      .bindTooltip(() => 팁글(`${c[0]} ${승차 ? "승차" : "하차"} 커넥터`, c[3], 1), {sticky: true, className: "lbl"}));
+      .bindTooltip(() => 팁글(`${c[0]} ${승차 ? "승차" : "하차"} 커넥터`, 인지, 1), {sticky: true, className: "lbl"}));
   });
   const 면 = css("--surface"), 테 = css("--ink2");
   망.존.forEach(z => 층.addLayer(L.circleMarker([z[1], z[2]], {renderer: g.존그림, radius: 2.5, color: 테, weight: 1, fillColor: 면, fillOpacity: 1})
